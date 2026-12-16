@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {setTimeout as wait} from 'node:timers/promises';
+
+const url = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
+const key = 'element-6066-11e4-a52e-4f735466cecf';
+assert(process.argv[2], 'Pass the test APK path');
+async function call(path, body, method = body ? 'POST' : 'GET') {
+  const response = await fetch(url + path, {
+    method,
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
+  });
+  const {value} = await response.json();
+  assert(response.ok, value?.message);
+  return value;
+}
+
+const {sessionId} = await call('/session', {
+  capabilities: {
+    alwaysMatch: {
+      platformName: 'Android',
+      'appium:automationName': 'ApkSim',
+      'appium:apksimInstance': 'web-' + Date.now().toString(36),
+      'appium:app': resolve(process.argv[2]),
+      'appium:apksimWebView': true,
+    },
+    firstMatch: [{}],
+  },
+});
+const cmd = (path, body) => call('/session/' + sessionId + path, body);
+const find = (using, value) => cmd('/element', {using, value});
+try {
+  let web;
+  for (let i = 0; i < 50 && !web; i++) {
+    web = (await cmd('/contexts')).find((name) => name.startsWith('WEBVIEW_'));
+    if (!web) await wait(100);
+  }
+  assert(web, 'WebView did not connect');
+  await cmd('/context', {name: web});
+  await cmd('/timeouts', {implicit: 5000});
+  const field = await find('css selector', '#field');
+  assert.equal(await cmd('/title'), 'Demo');
+  assert.equal(await cmd('/url'), 'https://example.test/');
+  assert.match(await cmd('/source'), /<button/);
+  const editor = '/element/' + field[key];
+  await cmd(editor + '/value', {text: 'Appium 日本語'});
+  const button = await find('xpath', '//button');
+  assert.deepEqual(await find('id', 'go'), button);
+  const submit = '/element/' + button[key];
+  assert.equal(await cmd(submit + '/displayed'), true);
+  assert.equal(await cmd(submit + '/enabled'), true);
+  assert.ok((await cmd(submit + '/rect')).width > 0);
+  await cmd(submit + '/click', {});
+  assert.equal(await cmd(submit + '/text'), 'Appium 日本語');
+  await cmd(editor + '/clear', {});
+  assert.equal(await cmd('/execute/sync', {script: 'return arguments[0].value', args: [field]}), '');
+  await cmd('/context', {name: 'NATIVE_APP'});
+  assert.match(await cmd('/source'), /android.webkit.WebView/);
+  console.log('PASS', web);
+} finally {
+  await call('/session/' + sessionId, undefined, 'DELETE');
+}

@@ -1,7 +1,7 @@
 # appium-apksim-driver
 
-An experimental Appium 3 driver for an existing Android CLI APK simulator instance.
-The driver attaches to the local Unix socket described in [tajchert's notes](https://gist.github.com/tajchert/c7e45d3c9037e4a82995e634a4856766).
+An experimental Appium 3 driver for Android CLI APK simulator instances.
+The driver connects to the simulator's local Unix socket.
 The protocol is undocumented. The tested combination is Android CLI 1.1.17205650,
 Appium 3.4.2 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 
@@ -46,6 +46,71 @@ Session creation checks `~/.apksim/run/demo/control.sock` with a ping.
 Session deletion releases element references and leaves the app running.
 The caller owns startup and shutdown. ADB and an instrumentation APK are unnecessary.
 On this CLI build an instrumentation launch did not expose the same socket.
+
+## Managed sessions on Linux
+
+To start and stop a trusted test APK with the session, enable launch explicitly.
+The simulator runs APK code on the Appium host. Restrict access to trusted
+clients and use a dedicated instance. The executable comes from `ANDROID_CLI`
+on the server or `android` on PATH.
+
+```sh
+appium --address 127.0.0.1 --use-drivers apksim --allow-insecure apksim:apksim_launch
+```
+
+```json
+{
+  "platformName": "Android",
+  "appium:automationName": "ApkSim",
+  "appium:apksimInstance": "demo",
+  "appium:app": "/absolute/path/to/demo.apk",
+  "appium:noReset": true
+}
+```
+
+Replace `appium:app` with `appium:appPackage` to launch a previously installed
+package by name. When both are supplied, the driver checks the package after
+launch. Managed sessions preserve the named instance by default. Explicit
+`appium:noReset: false` runs the APK in a separate temporary instance
+and discards that instance on session deletion. This also works with a
+previously installed standalone APK. Split packages require noReset enabled.
+A managed session closes its process on deletion even with noReset enabled.
+Full reset is unsupported. Omit both launch capabilities to attach as above.
+
+## Native windows
+
+Page source and locators use the focused window by default. Set
+`enableMultiWindows` to `true` via Appium settings to include background
+windows. Back, active element and element name are supported. The
+`/appium/device/current_package` and `/appium/device/current_activity` session
+routes infer the component from the window title when available. Re-query
+list rows after scrolling. The driver uses a path and a small set of attributes
+including row text to detect recycled views. Identical rows can be ambiguous.
+
+## Experimental WebView support
+
+Use a managed session with `appium:apksimWebView` set to `true`.
+Include [ApkSimWebView.java](webview/ApkSimWebView.java) **only in the test
+build**. Call `io.appium.apksim.ApkSimWebView.attach(view)` on the UI thread
+once for a JavaScript-enabled WebView. See [the example activity](webview/MainActivity.java).
+The helper connects to a local abstract Unix socket with a per-launch token.
+It allows Appium to execute scripts in the page. Do not ship it in production.
+
+Poll contexts for `WEBVIEW_<package>` and switch back with `NATIVE_APP`.
+Supported operations include HTML source, URL, title, CSS, ID, class, tag and
+XPath lookup, DOM click, input and textarea editing, synchronous scripts and
+basic element state. The bridge uses JavaScript DOM events. It requires a page
+that allows dynamic JavaScript evaluation. One WebView and the top document
+are supported. Frames, multiple tabs, async scripts, WebView element screenshots
+and unmodified APKs are outside this mode. The native context can still locate
+the WebView container without the helper.
+
+With the server above running, build a debug APK using the example activity
+as the launcher and run the end-to-end check.
+
+```sh
+node webview/smoke.mjs /path/to/webview-demo.apk
+```
 
 ## Appium MCP
 

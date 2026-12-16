@@ -4,7 +4,8 @@
   "description": "Appium driver for running Android CLI apksim instances",
   "repository": "github:KazuCocoa/appium-apksim-driver",
   "files": [
-    "lib"
+    "lib",
+    "webview/ApkSimWebView.java"
   ],
   "type": "module",
   "main": "./lib/driver.mjs",
