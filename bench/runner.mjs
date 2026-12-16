@@ -4,11 +4,16 @@ const {BaseDriver, JWProxy} = api;
 // UiAutomator2 Server performs all lookups, gestures and screenshots.
 export class RunnerDriver extends BaseDriver {
   locatorStrategies = ['id', 'class name', 'accessibility id', 'xpath'];
-  proxy = new JWProxy({server: '127.0.0.1', port: 6790, base: '', timeout: 15000});
+  desiredCapConstraints = {comparisonSlot: {isNumber: true}};
 
   async createSession(...args) {
     const session = await super.createSession(...args);
     try {
+      const slot = this.opts.comparisonSlot;
+      const port = slot === undefined ? 6790 : 16790 + slot;
+      if (slot !== undefined && (!Number.isInteger(slot) || slot < 0 || slot > 3))
+        throw Error('Invalid comparison slot');
+      this.proxy = new JWProxy({server: '127.0.0.1', port, base: '', timeout: 15000});
       await this.proxy.command('/session', 'POST', {
         capabilities: {
           firstMatch: [{}],

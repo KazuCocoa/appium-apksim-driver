@@ -82,3 +82,38 @@ Median milliseconds, 6 samples per mode
 | total | 1458.77 | 2100.12 | 1524.82 |
 
 The socket run took 30.5% less time than the default-idle runner and 4.3% less than the zero-idle runner. The first ID lookup accounts for most of the difference with default idle handling. The socket driver took longer to type into an initially unfocused field. It taps the editor and checks IME readiness before sending text. The Unicode step reuses the focused field. Use explicit synchronization when disabling idle waits.
+
+## Session, memory and lookup scaling
+
+Use the same environment as above. Rebuild the runner with this checkout
+so the test listener can assign distinct HTTP and MJPEG ports. Leave 4787,
+16790–16793 and 16890–16893 free on the Linux host.
+
+```sh
+node bench/profile.mjs profile.jsonl 1,2,4 4
+node bench/profile-report.mjs profile.jsonl
+```
+
+Each configuration launches a fresh process per simulator and connects all
+sessions through one running Appium CLI. The first of four batches is a
+warm-up. Execution order rotates. Each client writes a distinct string to
+the editor and checks it after all clients have finished typing. A warm-up
+lookup for each selector precedes 100 sequential ID searches for the editor
+and 100 sequential XPath searches for the status label per session. Each
+response must contain a WebDriver element ID. Sessions run concurrently.
+
+- Session time measures POST /session with the backend already listening.
+  The zero-idle setting is applied after session creation. The ready metric
+  starts before launching Android CLI and ends when every session returns
+  source containing Ready. It includes the session and settings calls.
+  Appium startup and explicit APK provisioning are excluded. The socket
+  workflow launches an APK file and the comparison runs instrumentation.
+- Batch time ends at the final client's response. Throughput uses all
+  requests divided by that elapsed time. These are repeated lookups on
+  a stable tree. Results do not predict searches after UI transitions.
+- CPU time sums user and kernel ticks in the Appium and simulator process
+  groups, normalized to 100 requests. The load generator is excluded.
+  Memory is summed proportional set size (PSS) from Linux smaps_rollup,
+  sharing the cost of shared pages. Samples are taken before the loops
+  and after each loop. These are snapshots and do not measure peak use.
+- Compare the [summary](PROFILE.md) with the [raw data](profile-results.jsonl).
