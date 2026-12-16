@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.appium.uiautomator2.server.test">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner" android:targetPackage="dev.example.simcheck">
+    <meta-data android:name="listener" android:value="dev.example.simcheck.Boot"/>
+  </instrumentation>
+  <application android:debuggable="true">
+    <uses-library android:name="android.test.runner"/>
+  </application>
+</manifest>

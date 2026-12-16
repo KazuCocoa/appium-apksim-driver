@@ -1,0 +1,10 @@
+node_modules/
+fixture/.gradle/
+fixture/build/
+*.tgz
+fixture/.kotlin/
+.lab/
+*.keys
+*.keystore
+*.apk
+fixture/local.properties

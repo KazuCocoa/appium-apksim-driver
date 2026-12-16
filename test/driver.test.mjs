@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+
+import {ApkSimDriver, swipeCommand} from '../lib/driver.mjs';
+import {decode, request, socketPath} from '../lib/socket.mjs';
+
+test('decodes lengths in bytes, preserving binary output', () => {
+  const body = Buffer.from([10, 0, 255]);
+  assert.deepEqual(decode(Buffer.concat([Buffer.from('OK 3\n'), body])), body);
+});
+for (const frame of ['OK 10\nabc', 'OK 1\nabc', 'OK 3', 'ERR unavailable\n']) {
+  test('rejects ' + JSON.stringify(frame), () => assert.throws(() => decode(Buffer.from(frame))));
+}
+test('rejects invalid instances and multiline commands', async () => {
+  assert.throws(() => socketPath('../demo'));
+  assert.throws(() => socketPath(undefined));
+  await assert.rejects(request('unused', 'ping\nhelp'), /single command/);
+});
+
+function fixture() {
+  const driver = new ApkSimDriver();
+  const view = {class: 'android.widget.Button', desc: 'counter', text: 'A & B', id: 'count', shown: true};
+  driver.tree = async () => ({windows: [{name: 'app', root: view}]});
+  return {view, driver};
+}
+
+for (const [strategy, selector] of [
+  ['id', 'count'],
+  ['class name', 'android.widget.Button'],
+  ['accessibility id', 'counter'],
+  ['xpath', '//android.widget.Button[@text="A & B"]'],
+]) {
+  test('resolves ' + strategy + ' and rechecks identity after UI changes', async () => {
+    const {driver, view} = fixture();
+    const ref = await driver.findElOrEls(strategy, selector, false);
+    const [id] = Object.values(ref);
+    assert.match(await driver.getPageSource(), /A &amp; B/);
+    view.text = 'Changed';
+    assert.equal(await driver.getText(id), 'Changed');
+    view.id = 'other';
+    await assert.rejects(driver.getText(id), {name: 'StaleElementReferenceError'});
+  });
+}
+test('excludes hidden views and masks passwords', async () => {
+  const {driver, view} = fixture();
+  view.password = true;
+  assert.doesNotMatch(await driver.getPageSource(), /A &amp; B/);
+  view.shown = false;
+  assert.deepEqual(await driver.findElOrEls('class name', view.class, true), []);
+});
+
+const swipe = {
+  type: 'pointer',
+  parameters: {pointerType: 'touch'},
+  actions: [
+    {type: 'pointerMove', x: 20, y: 800},
+    {type: 'pointerDown', button: 0},
+    {type: 'pointerMove', x: 20, y: 200, duration: 450},
+    {type: 'pointerUp', button: 0},
+  ],
+};
+test('translates a complete swipe', () => assert.equal(swipeCommand([swipe]), 'input swipe 20 800 20 200 450'));
+for (const [label, actions] of Object.entries({
+  empty: [],
+  multi: [swipe, swipe],
+  partial: [{...swipe, actions: swipe.actions.slice(0, 2)}],
+  relative: [{...swipe, actions: swipe.actions.with(0, {...swipe.actions[0], origin: 'pointer'})}],
+})) {
+  test('rejects ' + label + ' gestures', () =>
+    assert.throws(() => swipeCommand(actions), {name: 'InvalidArgumentError'}),
+  );
+}
+test('accepts focused Compose editors before first IME commit and quotes the payload', async () => {
+  const {driver, view} = fixture();
+  Object.assign(view, {enabled: true, focused: true, class: 'android.widget.EditText'});
+  const calls = [];
+  driver.command = async (cmd) => {
+    calls.push(cmd);
+    return JSON.stringify({connection: 'none', lastStartInput: 'connection=true'});
+  };
+  const [id] = Object.values(await driver.findElOrEls('id', 'count', false));
+  const text = '日本語 "Hello"\n';
+  await driver.setValue(text, id);
+  assert.deepEqual(calls, ['input ime', 'input text ' + JSON.stringify(text)]);
+});
+
+test('clear deletes around the current cursor, including UTF-16 pairs', async () => {
+  const {driver} = fixture();
+  const calls = [];
+  driver.focusEditor = async () => ({text: '日🗼'});
+  driver.command = async (line) => calls.push(line);
+  await driver.clear('1');
+  assert.deepEqual(calls, ['input delete 3 3']);
+});
+
+test('does not type into a non-editor', async () => {
+  const {driver} = fixture();
+  const [id] = Object.values(await driver.findElOrEls('id', 'count', false));
+  await assert.rejects(driver.setValue('value', id), {name: 'ElementNotInteractableError'});
+});
+
+test('reads current Compose bounds before tapping', async () => {
+  const {driver, view} = fixture();
+  Object.assign(view, {enabled: true, bounds: [0, 0, 10, 10], virtual: true, virtualId: 5});
+  const [id] = Object.values(await driver.findElOrEls('id', 'count', false));
+  view.bounds = [10, 12, 40, 34];
+  assert.deepEqual(await driver.getElementRect(id), {x: 10, y: 12, width: 30, height: 22});
+  driver.command = async (line) => assert.equal(line, 'input tap 25 23');
+  await driver.click(id);
+  view.virtualId = 6;
+  await assert.rejects(driver.click(id), {name: 'StaleElementReferenceError'});
+});
+test('requires a local simulator instance name', async () => {
+  const driver = new ApkSimDriver();
+  await assert.rejects(
+    driver.createSession({
+      alwaysMatch: {platformName: 'Android', 'appium:apksimInstance': '../outside'},
+      firstMatch: [{}],
+    }),
+    /Invalid instance name/,
+  );
+  assert.equal(driver.sessionId, null);
+});

@@ -1,0 +1,18 @@
+{
+  "name": "apksim-comparison-driver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "runner.mjs",
+  "peerDependencies": {
+    "appium": "^3.4.2"
+  },
+  "appium": {
+    "driverName": "comparison",
+    "automationName": "Comparison",
+    "mainClass": "RunnerDriver",
+    "platformNames": [
+      "Android"
+    ]
+  }
+}

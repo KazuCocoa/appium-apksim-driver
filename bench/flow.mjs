@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+
+const key = 'element-6066-11e4-a52e-4f735466cecf';
+const swipe = {
+  actions: [
+    {
+      type: 'pointer',
+      id: 'finger',
+      parameters: {pointerType: 'touch'},
+      actions: [
+        {type: 'pointerMove', origin: 'viewport', duration: 0, x: 500, y: 1400},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerMove', origin: 'viewport', duration: 450, x: 500, y: 600},
+        {type: 'pointerUp', button: 0},
+      ],
+    },
+  ],
+};
+
+export async function exercise(call, row, instance) {
+  const socket = row.backend === 'socket';
+  const {sessionId} = await call('/session', {
+    capabilities: {
+      alwaysMatch: {
+        platformName: 'Android',
+        'appium:automationName': socket ? 'ApkSim' : 'Comparison',
+        ...(socket ? {'appium:apksimInstance': instance} : {}),
+      },
+      firstMatch: [{}],
+    },
+  });
+  const cmd = (path, body) => call('/session/' + sessionId + path, body);
+  const find = async (value, using = 'id') => '/element/' + (await cmd('/element', {using, value}))[key];
+  const measure = async (name, fn) => {
+    const start = performance.now();
+    const result = await fn();
+    row[name] = +(performance.now() - start).toFixed(2);
+    return result;
+  };
+  async function expectText(path, text) {
+    const deadline = performance.now() + 5000;
+    let actual;
+    do {
+      actual = await cmd(path + '/text');
+      if (actual === text) return;
+      await delay(25);
+    } while (performance.now() < deadline);
+    assert.equal(actual, text);
+  }
+  try {
+    if (!socket) await cmd('/appium/settings', {settings: {disableIdLocatorAutocompletion: true}});
+    if (row.backend === 'tuned') {
+      await cmd('/appium/settings', {settings: {waitForIdleTimeout: 0}});
+      assert.equal((await cmd('/appium/settings')).waitForIdleTimeout, 0);
+    }
+    await measure('total', async () => {
+      const xml = await measure('source', () => cmd('/source'));
+      assert.match(xml, /text="Ready"/);
+      assert.doesNotMatch(xml, /text="Row 9"/);
+      const editor = await measure('find', () => find('editor'));
+      const status = await measure('xpath', () => find('//*[@resource-id="status"]', 'xpath'));
+      const submit = await measure('accessibility', () => find('Send', 'accessibility id'));
+      const type = async (text) => {
+        await cmd(editor + '/value', {text});
+        await expectText(editor, text);
+      };
+      await measure('input', () => type('Hello 123'));
+      await measure('clear', async () => {
+        await cmd(editor + '/clear', {});
+        await expectText(editor, '');
+      });
+      const message = 'Appium 日本語';
+      await measure('unicode', () => type(message));
+      await measure('submit', async () => {
+        await cmd(submit + '/click', {});
+        await expectText(status, 'Sent: ' + message);
+      });
+      await measure('swipe', () => cmd('/actions', swipe));
+      // Wait for the list to settle before targeting a moving item.
+      await delay(600);
+      await measure('select', async () => {
+        const row9 = await find('row9');
+        await cmd(row9 + '/click', {});
+        await expectText(status, 'Selected 9');
+      });
+      const png = Buffer.from(await measure('screenshot', () => cmd('/screenshot')), 'base64');
+      assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 2400]);
+    });
+  } finally {
+    await call('/session/' + sessionId, undefined, 'DELETE');
+  }
+}

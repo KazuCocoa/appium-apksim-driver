@@ -1,0 +1,35 @@
+{
+  "name": "appium-apksim-driver",
+  "version": "0.1.0",
+  "description": "Appium driver for running Android CLI apksim instances",
+  "repository": "github:KazuCocoa/appium-apksim-driver",
+  "files": [
+    "lib"
+  ],
+  "type": "module",
+  "main": "./lib/driver.mjs",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "xpath": "0.1.0"
+  },
+  "devDependencies": {
+    "appium": "3.4.2"
+  },
+  "peerDependencies": {
+    "appium": "^3.4.2"
+  },
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "appium": {
+    "driverName": "apksim",
+    "automationName": "ApkSim",
+    "platformNames": [
+      "Android"
+    ],
+    "mainClass": "ApkSimDriver"
+  }
+}

@@ -1,0 +1,79 @@
+# appium-apksim-driver
+
+An experimental Appium 3 driver for an existing Android CLI APK simulator instance.
+The driver attaches to the local Unix socket described in [tajchert's notes](https://gist.github.com/tajchert/c7e45d3c9037e4a82995e634a4856766).
+The protocol is undocumented. The tested combination is Android CLI 1.1.17205650,
+Appium 3.4.2 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
+
+## Install and run
+
+Use the same Linux user and HOME for the Android CLI and Appium. Use trusted APKs
+because apksim executes app code on the host. Bind Appium to loopback.
+
+From the driver checkout, with Appium 3 available on PATH:
+
+```sh
+npm ci
+npm test
+export APPIUM_HOME="$HOME/.appium-apksim"
+appium driver install --source=local "$PWD"
+appium driver list --installed
+```
+
+Launch the app in one terminal. Keep it running throughout the session.
+
+```sh
+ANDROID_CLI_APKSIM=1 android --no-metrics apksim -- "$PWD/example.apk" --instance demo --headless --timeout 600
+```
+
+Start Appium in a second terminal with the same APPIUM_HOME as installation.
+
+```sh
+APPIUM_HOME="$HOME/.appium-apksim" appium --address 127.0.0.1 --use-drivers apksim
+```
+
+Use these capabilities in a W3C client or Appium Inspector.
+
+```json
+{
+  "platformName": "Android",
+  "appium:automationName": "ApkSim",
+  "appium:apksimInstance": "demo"
+}
+```
+
+Session creation checks `~/.apksim/run/demo/control.sock` with a ping.
+Session deletion releases element references and leaves the app running.
+The caller owns startup and shutdown. ADB and an instrumentation APK are unnecessary.
+On this CLI build an instrumentation launch did not expose the same socket.
+
+## Commands
+
+- Source, screenshot, text, attribute, rectangle and center tap.
+- Root-level lookup by id, accessibility id, class name or XPath. Compose test
+  tags work as IDs when the parent enables `testTagsAsResourceId`.
+- WebDriver send keys and clear for enabled EditText nodes, including Compose
+  BasicTextField. The driver focuses the field, checks its IME connection and sends
+  a JSON-quoted string. Clear uses the reported text length around the cursor.
+  Masked editors and active selections may behave differently.
+- W3C actions support one viewport touch swipe. Use a zero-duration move, down,
+  move lasting 1–5000 ms and up. Use button 0. Other sequences are rejected.
+
+For example, send this payload to `POST /session/{sessionId}/actions`.
+
+```json
+{"actions":[{"type":"pointer","id":"finger","parameters":{"pointerType":"touch"},"actions":[
+  {"type":"pointerMove","origin":"viewport","x":500,"y":1400,"duration":0},
+  {"type":"pointerDown","button":0},
+  {"type":"pointerMove","origin":"viewport","x":500,"y":600,"duration":450},
+  {"type":"pointerUp","button":0}
+]}]}
+```
+
+Use explicit waits for changes to the app. The source is a subset of Android view
+attributes. Element references use window and view paths plus identity attributes
+and a 1,000-entry cache. Find elements again after list recycling or layout changes.
+There is no WebView support, implicit wait implementation or multi-touch input.
+Native Windows and macOS were not tested as driver hosts.
+
+See the [Compose benchmark and results](https://github.com/KazuCocoa/appium-apksim-driver/blob/main/bench/README.md) for the UiAutomator2 comparison.
