@@ -20,7 +20,7 @@ const backends = modes.split(',');
 assert(sizes.every((n) => [1, 2, 4].includes(n)) && backends.every((s) => ['socket', 'uia2', 'tuned'].includes(s)));
 const slots = Array.from({length: Math.max(...sizes)}, (_, slot) => ({
   slot,
-  instance: 'scale-' + process.pid + '-' + slot,
+  instance: 'scale-' + Date.now().toString(36) + '-' + slot,
   port: 16790 + slot,
 }));
 const hz = Number(execFileSync('getconf', ['CLK_TCK']));

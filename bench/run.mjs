@@ -7,7 +7,7 @@ import {request, socketPath} from '../lib/socket.mjs';
 import {exercise} from './flow.mjs';
 
 const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER} = process.env;
-const instance = 'socket-bench-' + process.pid;
+const instance = 'bench-' + Date.now().toString(36);
 const cli = ['--no-metrics', 'apksim', '--'];
 const env = {...process.env, ANDROID_CLI_APKSIM: '1'};
 const count = Number(process.argv[2] ?? 6);

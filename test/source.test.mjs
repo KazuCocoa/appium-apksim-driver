@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+
+import {DOMParser} from '@xmldom/xmldom';
+import xpath from 'xpath';
+
+import {ApkSimDriver} from '../lib/driver.mjs';
+import {snapshot} from '../lib/source.mjs';
+
+function fixture() {
+  const row = {
+    class: 'android.widget.TextView',
+    id: 'entry',
+    text: 'A & "B" <C>\nD',
+    bounds: [0, 15, 100, 50],
+    enabled: true,
+    clickable: true,
+    virtual: true,
+  };
+  const list = {class: 'android.view.View', id: 'items', virtual: true, bounds: [0, 0, 100, 40], children: [row]};
+  const root = {
+    class: 'com.android.internal.policy.DecorView',
+    bounds: [0, 0, 100, 100],
+    children: [
+      {class: 'androidx.compose.ui.platform.AndroidViewsHandler'},
+      {class: 'android.view.View', bounds: [0, 0, 0, 0]},
+      list,
+      {...row, id: 'outside', bounds: [0, 60, 100, 80], text: 'Outside'},
+    ],
+  };
+  const driver = new ApkSimDriver();
+  driver.tree = async () =>
+    snapshot({display: {width: 100, height: 100, rotation: 0}, windows: [{name: 'app/.Main', root}]});
+  const find = async (id, context) => Object.values(await driver.findElOrEls('id', id, false, context))[0];
+  return {driver, row, list, root, find};
+}
+
+test('source, attributes and XPath agree on the visible subtree', async () => {
+  const {driver, find, row, list} = fixture();
+  const xml = await driver.getPageSource();
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const entry = await find('entry');
+  const node = xpath.select1('//*[@resource-id="entry"]', doc);
+  for (const [key, value] of Object.entries({
+    index: '0',
+    package: 'app',
+    displayed: 'true',
+    text: row.text,
+    bounds: '[0,15][100,40]',
+    enabled: 'true',
+    focusable: 'true',
+    selected: 'false',
+  })) {
+    assert.equal(node.getAttribute(key), value, key);
+    assert.equal(await driver.getAttribute(key, entry), value, key);
+  }
+  assert.equal(await driver.getAttribute('resourceId', entry), 'entry');
+  assert.equal(await driver.getAttribute('className', entry), row.class);
+  assert.equal(await driver.getAttribute('unknown', entry), null);
+  assert.deepEqual(await driver.getElementRect(entry), {x: 0, y: 15, width: 100, height: 25});
+  assert.equal(await driver.elementEnabled(entry), true);
+  assert.equal(await driver.elementDisplayed(entry), true);
+  assert.equal(await driver.elementSelected(entry), false);
+  row.selected = true;
+  assert.equal(await driver.elementSelected(entry), true);
+  const parent = await find('items');
+  assert.equal(await driver.getAttribute('scrollable', parent), 'true');
+  list.scrollable = false;
+  assert.equal(await driver.getAttribute('scrollable', parent), 'false');
+  row.shown = false;
+  assert.equal(await driver.elementDisplayed(entry), false);
+});
+
+test('a nonempty Compose interop host keeps its embedded view', async () => {
+  const {driver, root} = fixture();
+  assert.doesNotMatch(await driver.getPageSource(), /AndroidViewsHandler/);
+  root.children[0].children = [{class: 'android.widget.Button', text: 'Embedded'}];
+  assert.match(await driver.getPageSource(), /Embedded/);
+});
+
+for (const query of [
+  "//*[@resource-id='entry']",
+  '//*[@displayed="true"]',
+  '//*[@resource-id="items"]/*',
+  '//*[contains(@text,"B")]',
+  '/hierarchy/android.widget.FrameLayout/android.view.View/android.widget.TextView',
+]) {
+  test('matches serialized XPath ' + query, async () => {
+    const {driver} = fixture();
+    const doc = new DOMParser().parseFromString(await driver.getPageSource(), 'application/xml');
+    const ids = xpath.select(query, doc).map((n) => n.getAttribute('resource-id'));
+    const matches = await driver.findElOrEls('xpath', query, true);
+    assert.deepEqual(
+      await Promise.all(matches.map((m) => driver.getAttribute('resource-id', Object.values(m)[0]))),
+      ids,
+    );
+  });
+}
+
+test('scopes locators to the parent and detects stale context', async () => {
+  const {driver, list, find} = fixture();
+  const parent = await find('items');
+  assert.equal((await driver.findElOrEls('class name', 'android.widget.TextView', true, parent)).length, 1);
+  assert.equal((await driver.findElOrEls('xpath', './/android.widget.TextView', true, parent)).length, 1);
+  assert.deepEqual(await driver.findElOrEls('id', 'outside', true, parent), []);
+  assert.deepEqual(await driver.findElOrEls('id', 'items', true, parent), []);
+  list.shown = false;
+  await assert.rejects(find('entry', parent), {name: 'StaleElementReferenceError'});
+});
+
+for (const many of [false, true]) {
+  test('implicit wait retries a missing ' + (many ? 'collection' : 'element') + ' with a fresh tree', async () => {
+    const {driver, row} = fixture();
+    const tree = driver.tree;
+    let calls = 0;
+    driver.tree = () => {
+      row.shown = ++calls > 1;
+      return tree();
+    };
+    driver.implicitWaitMs = 500;
+    const result = await driver.findElOrEls('id', 'entry', many);
+    assert.equal(calls, 2);
+    assert.equal(many ? result.length : Object.keys(result).length, 1);
+  });
+}
+
+test('invalid XPath fails immediately', async () => {
+  const {driver} = fixture();
+  driver.implicitWaitMs = 500;
+  await assert.rejects(driver.findElOrEls('xpath', '//*[', true), {name: 'InvalidSelectorError'});
+});
+
+test('always polls the socket and invalidates cached XML and XPath on change', async () => {
+  const driver = new ApkSimDriver();
+  let text = 'Ready',
+    calls = 0;
+  driver.command = async (name) => {
+    assert.equal(name, 'dump-views');
+    calls++;
+    return Buffer.from(JSON.stringify({windows: [{name: 'demo/.Test', root: {class: 'android.widget.Button', text}}]}));
+  };
+  const before = await driver.tree();
+  assert.equal(await driver.tree(), before);
+  assert.match(await driver.getPageSource(), /Ready/);
+  const query = '//android.widget.Button[@text="Ready"]';
+  assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
+  text = 'Clicked';
+  assert.deepEqual(await driver.findElOrEls('xpath', query, true), []);
+  assert.match(await driver.getPageSource(), /Clicked/);
+  assert.equal(calls, 6);
+});

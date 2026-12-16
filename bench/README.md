@@ -117,3 +117,67 @@ response must contain a WebDriver element ID. Sessions run concurrently.
   sharing the cost of shared pages. Samples are taken before the loops
   and after each loop. These are snapshots and do not measure peak use.
 - Compare the [summary](PROFILE.md) with the [raw data](profile-results.jsonl).
+
+## Source compatibility and regression checks
+
+With the environment from the Run section, use the same screen, selectors
+and WebDriver calls for the socket and both comparison modes:
+
+```sh
+APKSIM_BENCH=compat node bench/run.mjs 0 compat.jsonl
+APKSIM_BENCH=lookup node bench/run.mjs 6 lookup.jsonl socket tuned
+```
+
+Set APKSIM_SOURCE_DIR to an existing directory to save XML for each session.
+Files use the backend name and index and must not already exist. On the
+fixture, both sources had 19 nodes including the hierarchy root. The socket
+driver emits empty resource-id and content-desc values where UiAutomator2
+can omit them, and Compose host focusability can differ. The editor had
+18 socket attributes and 29 UiAutomator2 attributes. The test sends
+Backspace separately after focusing the editor. Sending a, b and Backspace
+in a single action sequence left ab on UiAutomator2 and a on the socket
+driver in a separate trial.
+
+The compatibility checks are specific to the 1080 × 2400 fixture at 420 dpi.
+They compare 8 XPath match counts against both parsed source and live searches,
+including the absolute path to the editor, clipped bounds of the bottom row,
+and the list's scrollability. They also verify scoped searches, element states,
+element PNG dimensions, keyboard input, tap and submission. The implicit timeout
+check runs on the socket driver only. The comparison adapter passes lookups
+straight to the instrumentation server. It does not emulate the Android
+driver's client-side implicit wait.
+
+### Paired measurements
+
+For a comparison against the pre-change driver, extract the old lib directory
+under this checkout so both versions use the same Node dependencies. The
+baseline must be trusted. The driver modules run directly on the host.
+
+```sh
+mkdir -p .lab/baseline
+git archive 977d99c lib | tar -x -C .lab/baseline
+node bench/paired.mjs .lab/baseline/lib/driver.mjs paired.jsonl
+node bench/paired-report.mjs paired.jsonl
+```
+
+This test uses two Appium BaseDriver HTTP endpoints (ports 4795 and 4796)
+and one running Compose instance. It alternates driver order, rotates
+operation order, discards the warm-up and compares 12 paired rounds. All
+requests in one round use a stable screen. The table reports the change
+between medians. These timings exclude initialization and do not cover a
+constantly changing view hierarchy.
+
+| 100 requests | Before (ms) | After (ms) | Change | Faster rounds |
+| --- | ---: | ---: | ---: | ---: |
+| source | 386.31 | 372.30 | -3.6% | 10/12 |
+| id | 186.69 | 175.78 | -5.8% | 10/12 |
+| accessibility | 189.69 | 171.62 | -9.5% | 10/12 |
+| xpath | 204.08 | 174.43 | -14.5% | 11/12 |
+| compound | 199.92 | 181.10 | -9.4% | 9/12 |
+| text | 375.09 | 362.08 | -3.5% | 9/12 |
+
+[Raw paired samples](paired-results.jsonl). In a separate test using Appium CLI
+with fresh launches (6 measured rounds), the source and text medians increased
+by 1.5% and 1.8%, respectively, while ID, accessibility ID and both XPath
+queries improved. Small differences varied across runs. The paired test does
+not establish a guarantee for other apps or larger screens.

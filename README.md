@@ -92,15 +92,20 @@ commands are supported.
 
 ## Commands
 
-- Source, screenshot, text, attribute, element and window rectangles, and center tap.
-- Root-level lookup by id, accessibility id, class name or XPath. Compose test
-  tags work as IDs when the parent enables `testTagsAsResourceId`.
+- Page source, full and element screenshots, text, attributes, displayed/enabled/selected states, element and window rectangles, and center tap.
+- Root and child element lookup by id, accessibility id, class name or XPath. Compose test
+  tags work as IDs when the parent enables `testTagsAsResourceId`. Use relative XPath such as `.//android.widget.TextView` inside an element. Both single and multiple element lookup honor the WebDriver implicit timeout.
 - WebDriver send keys and clear for enabled EditText nodes, including Compose
   BasicTextField. The driver focuses the field, checks its IME connection and sends
   a JSON-quoted string. Clear uses the reported text length around the cursor.
   Masked editors and active selections may behave differently.
-- W3C actions support one viewport touch swipe. Use a zero-duration move, down,
-  move lasting 1–5000 ms and up. Use button 0. Other sequences are rejected.
+- W3C touch actions support one viewport tap, long press or swipe. Use a
+  zero-duration move, down, optional pause up to 5000 ms, optional move lasting
+  1–5000 ms and up. Use button 0.
+- Keyboard actions accept one source with complete keyDown/keyUp pairs.
+  Printable characters use the simulator's text input. Special keys include
+  Backspace, Tab, Enter, Escape, Space, arrows and Delete. Modifier chords
+  and holding keys between commands are unsupported.
 
 For example, send this payload to `POST /session/{sessionId}/actions`.
 
@@ -116,7 +121,20 @@ For example, send this payload to `POST /session/{sessionId}/actions`.
 Use explicit waits for changes to the app. The source is a subset of Android view
 attributes. Element references use window and view paths plus identity attributes
 and a 1,000-entry cache. Find elements again after list recycling or layout changes.
-There is no WebView support, implicit wait implementation or multi-touch input.
+There is no WebView or multi-touch support.
 Native Windows and macOS were not tested as driver hosts.
+
+### Page source compatibility
+
+Each read requests a fresh view dump. Byte-identical replies reuse the most
+recent parsed tree and any generated XML or XPath document. Native lookups
+do not require a DOM. XPath uses the XPath 1.0 engine from the xpath package.
+The driver clips child rectangles to visible parent bounds, filters empty
+Compose interop hosts and maps DecorView and AndroidComposeView to the widget
+classes seen in UI Automator. Package is derived from the window title when
+possible. Missing Compose scrollability is inferred from child overflow.
+Focusable and long-clickable may also be inferred. These approximations can
+differ from Android accessibility semantics. Do not rely on absolute paths,
+drawing order, accessibility metadata or window IDs being identical.
 
 See the [Compose benchmark and results](https://github.com/KazuCocoa/appium-apksim-driver/blob/main/bench/README.md) for the UiAutomator2 comparison.

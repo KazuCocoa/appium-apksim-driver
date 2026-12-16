@@ -54,6 +54,14 @@ export async function exercise(call, row, instance) {
       await cmd('/appium/settings', {settings: {waitForIdleTimeout: 0}});
       assert.equal((await cmd('/appium/settings')).waitForIdleTimeout, 0);
     }
+    if (process.env.APKSIM_BENCH === 'compat') {
+      const {compat} = await import('./compat.mjs');
+      return await compat(cmd, row);
+    }
+    if (process.env.APKSIM_BENCH === 'lookup') {
+      const {lookup} = await import('./lookup.mjs');
+      return await lookup(cmd, row);
+    }
     await measure('total', async () => {
       const xml = await measure('source', () => cmd('/source'));
       assert.match(xml, /text="Ready"/);

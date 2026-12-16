@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {ApkSimDriver, parseSwipe} from '../lib/driver.mjs';
+import {ApkSimDriver, parseTouch} from '../lib/driver.mjs';
 import {decode, request, socketPath} from '../lib/socket.mjs';
+import {snapshot} from '../lib/source.mjs';
 
 test('decodes lengths in bytes, preserving binary output', () => {
   const body = Buffer.from([10, 0, 255]);
@@ -20,7 +21,7 @@ test('rejects invalid instances and multiline commands', async () => {
 function fixture() {
   const driver = new ApkSimDriver();
   const view = {class: 'android.widget.Button', desc: 'counter', text: 'A & B', id: 'count', shown: true};
-  driver.tree = async () => ({windows: [{name: 'app', root: view}]});
+  driver.tree = async () => snapshot({windows: [{name: 'app', root: view}]});
   return {view, driver};
 }
 
@@ -74,7 +75,7 @@ test('reports the display rectangle for MCP', async () => {
 });
 const paused = (duration) => [{...swipe, actions: swipe.actions.toSpliced(2, 0, {type: 'pause', duration})}];
 test('honors the pause used by MCP scroll and cancels interrupted touches', async () => {
-  assert.equal(parseSwipe(paused(250)).hold, 250);
+  assert.equal(parseTouch(paused(250)).hold, 250);
   const driver = new ApkSimDriver();
   const calls = [];
   driver.command = async (cmd) => {
@@ -94,7 +95,7 @@ for (const [label, actions] of Object.entries({
   relative: [{...swipe, actions: swipe.actions.with(0, {...swipe.actions[0], origin: 'pointer'})}],
 })) {
   test('rejects ' + label + ' gestures', () =>
-    assert.throws(() => parseSwipe(actions), {name: 'InvalidArgumentError'}),
+    assert.throws(() => parseTouch(actions), {name: 'InvalidArgumentError'}),
   );
 }
 test('accepts focused Compose editors before first IME commit and quotes the payload', async () => {
@@ -147,4 +148,30 @@ test('requires a local simulator instance name', async () => {
     /Invalid instance name/,
   );
   assert.equal(driver.sessionId, null);
+});
+
+test('sends a viewport tap with no drag', async () => {
+  const driver = new ApkSimDriver();
+  const calls = [];
+  driver.command = async (line) => calls.push(line);
+  await driver.performActions([{...swipe, actions: swipe.actions.toSpliced(2, 1)}]);
+  assert.deepEqual(calls, ['input tap 20 800']);
+});
+test('validates paired key actions before sending text', async () => {
+  const driver = new ApkSimDriver();
+  const calls = [];
+  driver.command = async (line) => calls.push(line);
+  const keys = (values) => [
+    {
+      type: 'key',
+      actions: values.flatMap((value) => [
+        {type: 'keyDown', value},
+        {type: 'keyUp', value},
+      ]),
+    },
+  ];
+  await assert.rejects(driver.performActions(keys(['a', '\uE008'])), {name: 'InvalidArgumentError'});
+  assert.deepEqual(calls, []);
+  await driver.performActions(keys(['日', '\uE003', '\uE007']));
+  assert.deepEqual(calls, ['input text "日"', 'input key DEL', 'input key ENTER']);
 });

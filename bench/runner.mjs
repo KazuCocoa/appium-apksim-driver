@@ -38,10 +38,28 @@ export class RunnerDriver extends BaseDriver {
     }
   }
 
-  findElOrEls(strategy, selector, multiple) {
-    return this.proxy.command(multiple ? '/elements' : '/element', 'POST', {strategy, selector, multiple, context: ''});
+  findElOrEls(strategy, selector, multiple, context = '') {
+    return this.proxy.command(multiple ? '/elements' : '/element', 'POST', {strategy, selector, multiple, context});
   }
 
+  getAttribute(name, id) {
+    return this.proxy.command('/element/' + encodeURIComponent(id) + '/attribute/' + encodeURIComponent(name), 'GET');
+  }
+  async elementDisplayed(id) {
+    return String(await this.getAttribute('displayed', id)) === 'true';
+  }
+  async elementEnabled(id) {
+    return String(await this.getAttribute('enabled', id)) === 'true';
+  }
+  async elementSelected(id) {
+    return String(await this.getAttribute('selected', id)) === 'true';
+  }
+  getElementScreenshot(id) {
+    return this.proxy.command('/element/' + encodeURIComponent(id) + '/screenshot', 'GET');
+  }
+  getElementRect(id) {
+    return this.proxy.command('/element/' + encodeURIComponent(id) + '/rect', 'GET');
+  }
   updateSettings(settings) {
     return this.proxy.command('/appium/settings', 'POST', {settings});
   }
