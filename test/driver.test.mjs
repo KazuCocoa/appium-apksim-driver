@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {ApkSimDriver, swipeCommand} from '../lib/driver.mjs';
+import {ApkSimDriver, parseSwipe} from '../lib/driver.mjs';
 import {decode, request, socketPath} from '../lib/socket.mjs';
 
 test('decodes lengths in bytes, preserving binary output', () => {
@@ -59,15 +59,42 @@ const swipe = {
     {type: 'pointerUp', button: 0},
   ],
 };
-test('translates a complete swipe', () => assert.equal(swipeCommand([swipe]), 'input swipe 20 800 20 200 450'));
+test('translates a complete swipe', async () => {
+  const driver = new ApkSimDriver();
+  driver.command = async (cmd) => assert.equal(cmd, 'input swipe 20 800 20 200 450');
+  await driver.performActions([swipe]);
+});
+test('reports the display rectangle for MCP', async () => {
+  const driver = new ApkSimDriver();
+  driver.command = async (cmd) => {
+    assert.equal(cmd, 'display');
+    return '{"width":1080,"height":2400}';
+  };
+  assert.deepEqual(await driver.getWindowRect(), {x: 0, y: 0, width: 1080, height: 2400});
+});
+const paused = (duration) => [{...swipe, actions: swipe.actions.toSpliced(2, 0, {type: 'pause', duration})}];
+test('honors the pause used by MCP scroll and cancels interrupted touches', async () => {
+  assert.equal(parseSwipe(paused(250)).hold, 250);
+  const driver = new ApkSimDriver();
+  const calls = [];
+  driver.command = async (cmd) => {
+    calls.push(cmd);
+    if (cmd.startsWith('input move')) throw Error('interrupted');
+  };
+  await assert.rejects(driver.performActions(paused(1)), /interrupted/);
+  assert.equal(calls[0], 'input down 20 800');
+  assert.equal(calls.at(-1), 'input cancel 20 800');
+});
 for (const [label, actions] of Object.entries({
   empty: [],
+  negativePause: paused(-1),
+  longPause: paused(5001),
   multi: [swipe, swipe],
   partial: [{...swipe, actions: swipe.actions.slice(0, 2)}],
   relative: [{...swipe, actions: swipe.actions.with(0, {...swipe.actions[0], origin: 'pointer'})}],
 })) {
   test('rejects ' + label + ' gestures', () =>
-    assert.throws(() => swipeCommand(actions), {name: 'InvalidArgumentError'}),
+    assert.throws(() => parseSwipe(actions), {name: 'InvalidArgumentError'}),
   );
 }
 test('accepts focused Compose editors before first IME commit and quotes the payload', async () => {

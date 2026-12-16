@@ -47,9 +47,52 @@ Session deletion releases element references and leaves the app running.
 The caller owns startup and shutdown. ADB and an instrumentation APK are unnecessary.
 On this CLI build an instrumentation launch did not expose the same socket.
 
+## Appium MCP
+
+With the app and Appium server running as above, start
+[Appium MCP](https://github.com/appium/appium-mcp) from an MCP client via
+`npx -y appium-mcp@3.1.0`. This was tested over stdio with Node.js 24.24.0.
+Use the remote WebDriver mode so the server can select the installed ApkSim driver.
+In this example both processes use the same Linux loopback interface.
+
+Call `appium_session_management` with the following arguments. Version 3.1.0
+requires `capabilities` to be a JSON string. The platform inside it is Android.
+
+```json
+{
+  "action": "create",
+  "platform": "general",
+  "remoteServerUrl": "http://127.0.0.1:4723",
+  "capabilities": "{\"platformName\":\"Android\",\"appium:automationName\":\"ApkSim\",\"appium:apksimInstance\":\"demo\"}"
+}
+```
+
+Try these tool calls on the [Compose fixture](https://github.com/KazuCocoa/appium-apksim-driver/tree/main/fixture).
+Replace each placeholder with the elementId returned by the preceding lookup.
+
+| Tool | Arguments |
+| --- | --- |
+| `appium_get_page_source` | `{}` |
+| `appium_find_element` | `{"strategy":"id","selector":"editor"}` |
+| `appium_set_value` | `{"elementUUID":"<editor>","text":"MCP 日本語"}` |
+| `appium_find_element` | `{"strategy":"accessibility id","selector":"Send"}` |
+| `appium_gesture` | `{"action":"tap","elementUUID":"<submit>"}` |
+| `appium_find_element` | `{"strategy":"id","selector":"status"}` |
+| `appium_get_text` | `{"elementUUID":"<status>"}` |
+| `appium_get_window_size` | `{}` |
+| `appium_perform_actions` | Use the swipe payload below on the 1080 × 2400 fixture. |
+| `appium_gesture` | `{"action":"scroll","direction":"up"}` |
+| `appium_screenshot` | `{}` |
+| `appium_session_management` | `{"action":"delete"}` |
+
+Expect `Sent: MCP 日本語` from the status element. For exact scroll coordinates,
+pass the actions payload below to `appium_perform_actions`. Screenshots are
+saved on the MCP host by default. Only tools backed by implemented driver
+commands are supported.
+
 ## Commands
 
-- Source, screenshot, text, attribute, rectangle and center tap.
+- Source, screenshot, text, attribute, element and window rectangles, and center tap.
 - Root-level lookup by id, accessibility id, class name or XPath. Compose test
   tags work as IDs when the parent enables `testTagsAsResourceId`.
 - WebDriver send keys and clear for enabled EditText nodes, including Compose
