@@ -37,8 +37,6 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
   abstract command(line: string): Promise<Buffer>;
   abstract tree(): Promise<Tree>;
   abstract getWindowRect(): Promise<{x: number; y: number; width: number; height: number}>;
-  abstract reference(node: Item): Record<string, string>;
-  abstract click(id: string): Promise<void>;
   abstract back(): Promise<void>;
   abstract getCurrentPackage(): Promise<string>;
   abstract setContext(name: string): Promise<void>;
@@ -111,6 +109,12 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
     throw new errors.UnsupportedOperationError('The host IME still requests visibility after ESCAPE');
   }
 
+  protected async tap({view, bounds}: Item) {
+    const [l, t, r, b] = bounds ?? [];
+    if (!view.enabled || !(r > l && b > t)) throw new errors.ElementNotInteractableError();
+    await this.command('input tap ' + Math.floor((l + r) / 2) + ' ' + Math.floor((t + b) / 2));
+  }
+
   async alert() {
     if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
     const tree = await this.tree();
@@ -139,12 +143,12 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
   async postAcceptAlert() {
     const {positive} = await this.alert();
     if (!positive) throw new errors.UnsupportedOperationError('No positive button');
-    await this.click(Object.values(this.reference(positive))[0]);
+    await this.tap(positive);
   }
 
   async postDismissAlert() {
     const {negative} = await this.alert();
-    if (negative) await this.click(Object.values(this.reference(negative))[0]);
+    if (negative) await this.tap(negative);
     else await this.back();
   }
 

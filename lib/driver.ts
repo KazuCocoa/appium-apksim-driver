@@ -256,13 +256,28 @@ export class ApkSimDriver extends DeviceDriver {
     await this.command('back');
   }
 
+  private async windowInfo() {
+    // Window titles use the same component names as dump-views. The activity
+    // field may abbreviate the class, so preserve the title's spelling.
+    const {windows, focusedWindow}: {
+      windows: {id: number; title?: string}[];
+      focusedWindow?: number;
+    } = JSON.parse((await this.command('windows')).toString());
+    const active = windows.find((w) => w.id === focusedWindow);
+    if (active?.title?.includes('/')) {
+      const [packageName, activity] = active.title.split('/');
+      return {packageName, activity};
+    }
+    return this.tree();
+  }
+
   async getCurrentPackage() {
     if (this.opts.apksimWebViewRunner) return this.packageName!;
-    return (await this.tree()).packageName;
+    return (await this.windowInfo()).packageName;
   }
 
   async getCurrentActivity() {
-    return (await this.tree()).activity ?? null;
+    return (await this.windowInfo()).activity ?? null;
   }
 
   async current(id: string) {
@@ -319,17 +334,15 @@ export class ApkSimDriver extends DeviceDriver {
 
   async click(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('click', id);
-    const {view, bounds} = await this.current(id);
-    const [l, t, r, b] = bounds ?? [];
-    if (!view.enabled || !(r > l && b > t)) throw new errors.ElementNotInteractableError();
-    await this.command('input tap ' + Math.floor((l + r) / 2) + ' ' + Math.floor((t + b) / 2));
+    await this.tap(await this.current(id));
   }
 
   async focusEditor(id: string) {
-    const {view} = await this.current(id);
+    const item = await this.current(id);
+    const {view} = item;
     if (!view.enabled || view.class !== 'android.widget.EditText')
       throw new errors.ElementNotInteractableError();
-    if (!view.focused) await this.click(id);
+    if (!view.focused) await this.tap(item);
     const deadline = performance.now() + 4000;
     do {
       const ime = JSON.parse((await this.command('input ime')).toString());

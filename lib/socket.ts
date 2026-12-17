@@ -32,7 +32,7 @@ export async function request(path: string, command: string, timeout = 10000) {
       if (size > 32 * 1024 * 1024) throw Error('Oversized simulator response');
       chunks.push(chunk);
     }
-    return decode(Buffer.concat(chunks, size));
+    return decode(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, size));
   } finally {
     clearTimeout(deadline);
     socket.destroy();

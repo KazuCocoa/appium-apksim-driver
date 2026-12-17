@@ -259,7 +259,10 @@ Native Windows and macOS were not tested as driver hosts.
 
 Each read requests a fresh view dump. Byte-identical replies reuse the most
 recent parsed tree and any generated XML or XPath document. Native lookups
-do not require a DOM. XPath uses the xpath engine first and falls back to fontoxpath for XPath 2.0 expressions such as matches() and ends-with(). This does not guarantee identical semantics for all expressions.
+do not require a DOM. Exact attribute XPath can also skip the DOM. Other native
+expressions use `fontoxpath`, including `matches()` with two arguments and
+`ends-with()`. Class names and supported functions can differ from UiAutomator2.
+See the [XPath comparisons](bench/README.md#native-xpath-on-fossify-apps).
 The driver clips child rectangles to visible parent bounds, filters empty
 Compose interop hosts and maps DecorView and AndroidComposeView to the widget
 classes seen in UI Automator. Package is derived from the window title when

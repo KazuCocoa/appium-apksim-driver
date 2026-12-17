@@ -1,7 +1,6 @@
 import {DOMImplementation} from '@xmldom/xmldom';
 import * as api from 'appium/driver.js';
-import xpath from 'xpath';
-import fontoxpath from 'fontoxpath';
+import fontoxpath, {type IDomFacade} from 'fontoxpath';
 
 export interface View {
   class: string;
@@ -234,19 +233,25 @@ function buildDocument(root: Root) {
   return {doc, records};
 }
 
+// Our hierarchy has no namespaces. Look up a named attribute directly instead
+// of copying and filtering every attribute on each visited element.
+const facade: IDomFacade = Object.create(fontoxpath.domFacade);
+facade.getAllAttributes = (node, bucket) => {
+  if (bucket?.startsWith('name-') && node.nodeType === 1) {
+    const attr = (node as Element).getAttributeNode(bucket.slice(5));
+    return attr ? [attr] : [];
+  }
+  return fontoxpath.domFacade.getAllAttributes(node, bucket);
+};
+
 function byXPath(root: Root, selector: string) {
   // Cache only the full document, never a DOM for every possible subtree.
   const {doc, records} = 'view' in root ? buildDocument(root) : (root.document ??= buildDocument(root));
   try {
     const context = 'view' in root ? doc.documentElement : doc;
-    let nodes;
-    try {
-      nodes = xpath.select(selector, context as unknown as Node);
-    } catch {
-      // Keep the common XPath 1.0 path fast and support newer functions and syntax.
-      nodes = fontoxpath.evaluateXPathToNodes(selector, context as unknown as Node);
-    }
-    if (!Array.isArray(nodes) || nodes.some((n) => n.nodeType !== 1)) throw Error('Expected view elements');
+    // Evaluate directly so XPath 2 functions never pay for a failed XPath 1 pass.
+    const nodes = fontoxpath.evaluateXPathToNodes(selector, context, facade);
+    if (nodes.some((n) => n.nodeType !== 1)) throw Error('Expected view elements');
     return nodes.filter((n) => records.has(n)).map((n) => records.get(n)!);
   } catch (err) {
     throw new errors.InvalidSelectorError((err as Error).message);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
-import {appendFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
@@ -11,6 +11,8 @@ const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER} = process.env;
 const instance = 'bench-' + Date.now().toString(36);
 const cli = ['--no-metrics', 'apksim', '--'];
 const env = {...process.env, ANDROID_CLI_APKSIM: '1'};
+const readyMarker =
+  {calendar: 'month_view_background', files: 'TestFolder001'}[env.APKSIM_BENCH] ?? '"Ready"';
 const count = Number(process.argv[2] ?? 6);
 const file = process.argv[3] ?? 'run-' + Date.now() + '.jsonl';
 const url = 'http://127.0.0.1:4786';
@@ -48,6 +50,7 @@ async function trial(backend, index) {
         'true',
         APKSIM_RUNNER,
       ];
+  if (socket && env.APKSIM_PROFILE) args.push('--profile', env.APKSIM_PROFILE);
   const proc = spawn(ANDROID_CLI, [...cli, ...args], {
     env,
     detached: true,
@@ -64,7 +67,7 @@ async function trial(backend, index) {
       if (proc.exitCode !== null || elapsed(start) > 45000) throw Error('Launch failed ' + tail);
       const ready = socket
         ? await request(socketPath(instance), 'dump-views')
-            .then((b) => b.includes('"Ready"'))
+            .then((b) => b.includes(readyMarker))
             .catch(() => false)
         : await status()
             .then((r) => r.value.ready)
@@ -107,7 +110,7 @@ const modes = process.argv.slice(4);
 if (!modes.length) modes.push('socket', 'uia2', 'tuned');
 assert(modes.every((x) => ['socket', 'uia2', 'tuned'].includes(x)));
 assert(Number.isSafeInteger(count) && count >= 0);
-if (modes.some((m) => m !== 'socket')) {
+if (env.APKSIM_BENCH === 'files' || modes.some((m) => m !== 'socket')) {
   if (
     await status()
       .then(() => true)
@@ -116,6 +119,11 @@ if (modes.some((m) => m !== 'socket')) {
     throw Error('Port 6790 occupied');
   for (const apk of [APKSIM_APP, APKSIM_TEST_APP])
     execFileSync(ANDROID_CLI, [...cli, 'install', '--instance', instance, apk], {env, timeout: 60000});
+}
+if (env.APKSIM_BENCH === 'files') {
+  const dir = env.HOME + '/.apksim/run/' + instance + '/sdcard';
+  for (let i = 1; i <= 180; i++)
+    mkdirSync(dir + '/TestFolder' + String(i).padStart(3, '0'), {recursive: true});
 }
 writeFileSync(file, '', {flag: 'wx'});
 const appium = spawn(

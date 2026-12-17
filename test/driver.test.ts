@@ -110,6 +110,25 @@ for (const [label, actions] of Object.entries({
     assert.throws(() => parseTouch(actions), {name: 'InvalidArgumentError'}),
   );
 }
+test('uses one snapshot before tapping an editor and checks focus again after the tap', async () => {
+  const {driver, view} = fixture();
+  Object.assign(view, {class: 'android.widget.EditText', enabled: true, bounds: [0, 0, 80, 32]});
+  const [id] = Object.values(await driver.findElOrEls('id', 'count', false));
+  const calls: string[] = [];
+  const tree = driver.tree;
+  driver.tree = async () => {
+    calls.push('dump-views');
+    return tree();
+  };
+  driver.command = async (cmd) => {
+    calls.push(cmd);
+    if (cmd === 'input tap 40 16') view.focused = true;
+    return Buffer.from('{"connection":"active"}');
+  };
+  await driver.setValue('ok', id);
+  assert.deepEqual(calls, ['dump-views', 'input tap 40 16', 'input ime', 'dump-views', 'input text "ok"']);
+});
+
 test('accepts focused Compose editors before first IME commit and quotes the payload', async () => {
   const {driver, view} = fixture();
   Object.assign(view, {enabled: true, focused: true, class: 'android.widget.EditText'});

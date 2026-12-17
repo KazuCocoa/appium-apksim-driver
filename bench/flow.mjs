@@ -54,9 +54,22 @@ export async function exercise(call, row, instance) {
       await cmd('/appium/settings', {settings: {waitForIdleTimeout: 0}});
       assert.equal((await cmd('/appium/settings')).waitForIdleTimeout, 0);
     }
-    if (process.env.APKSIM_BENCH === 'xpath') {
+    if (process.env.APKSIM_BENCH === 'calendar') {
+      const {calendar} = await import('./calendar.mjs');
+      return await calendar(cmd, row);
+    }
+    if (['xpath', 'files'].includes(process.env.APKSIM_BENCH)) {
       const {compareXPath} = await import('./xpath.mjs');
-      return await compareXPath(cmd, row);
+      const blocks = Number(process.env.APKSIM_BLOCKS ?? 1);
+      if (blocks === 1) return await compareXPath(cmd, row);
+      assert(Number.isSafeInteger(blocks) && blocks > 1);
+      row.blocks = [];
+      for (let index = 0; index < blocks; index++) {
+        const block = {index};
+        await compareXPath(cmd, block);
+        row.blocks.push(block);
+      }
+      return;
     }
     if (process.env.APKSIM_BENCH === 'node') {
       const button = await find('Send', 'accessibility id');
@@ -82,6 +95,10 @@ export async function exercise(call, row, instance) {
     if (process.env.APKSIM_BENCH === 'lookup') {
       const {lookup} = await import('./lookup.mjs');
       return await lookup(cmd, row);
+    }
+    if (socket) {
+      assert.equal(await cmd('/appium/device/current_package'), 'dev.example.simcheck');
+      assert.equal(await cmd('/appium/device/current_activity'), 'dev.example.simcheck.MainActivity');
     }
     await measure('total', async () => {
       const xml = await measure('source', () => cmd('/source'));

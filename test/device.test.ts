@@ -106,9 +106,14 @@ test('only the active dialog can be accepted', async () => {
       {class: 'Button', resourceId: 'android:id/button1', enabled: true, bounds: [0, 0, 80, 40]},
     ],
   };
-  driver.tree = async () => snapshot({windows: [{name: 'dialog', root}]});
+  let dumps = 0;
+  driver.tree = async () => {
+    dumps++;
+    return snapshot({windows: [{name: 'dialog', root}]});
+  };
   assert.equal(await driver.getAlertText(), 'Confirm');
   await driver.postAcceptAlert();
+  assert.equal(dumps, 2);
   assert.deepEqual(commands, ['input tap 40 20']);
   driver.tree = async () =>
     snapshot(

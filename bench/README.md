@@ -65,7 +65,7 @@ tree when the dump is identical. An exact attribute XPath can skip the DOM.
 The small difference between ID and exact XPath is within the spread of these
 samples. Prefer IDs when available.
 
-A separate [synthetic test](tree-cost.mjs) measured only ApkSim's selector
+Before the engine change, a separate [synthetic test](tree-cost.mjs) measured only ApkSim's selector
 evaluation on Windows with Node 24.24.0. It excludes transport and snapshot
 creation. It uses 20 samples after five warm-ups. On 500 sibling TextViews
 with a reused tree, median lookup times were 0.013 ms for ID, 0.065 ms for
@@ -284,3 +284,143 @@ with fresh launches (6 measured rounds), the source and text medians increased
 by 1.5% and 1.8%, respectively, while ID, accessibility ID and both XPath
 queries improved. Small differences varied across runs. The paired test does
 not establish a guarantee for other apps or larger screens.
+
+## Native XPath on Fossify apps
+
+Appium 4.1.0 on WSL 2, Node 24.15.0 and Android CLI 1.1.17205650.
+“Before” is f932180 (`xpath` first, then `fontoxpath` on error). “After”
+uses `fontoxpath` directly with named attribute lookup. Wildcards still
+use the default DOM facade. Both versions bypass the DOM for simple exact
+attribute searches. UA2 is the comparison adapter above with idle timeout 0.
+All three run on ApkSim. These numbers exclude ADB and session startup.
+
+[Samples](fossify.jsonl) are milliseconds per Appium request. Each cell is
+the median of three session means, with 20 sequential requests per mean.
+We discarded session 0 and checked the target once before each timed loop.
+Query order rotates. Batches ran separately with some concurrent host activity.
+Small differences can reflect load. The exact path did not change.
+
+| App and backend | Exact | AND | contains | matches | Position |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| File Manager before | 8.17 | 9.22 | 10.67 | 11.31 | 9.64 |
+| File Manager after | 7.60 | 9.13 | 9.85 | 9.37 | 8.77 |
+| File Manager UA2 | 22.28 | 22.20 | 27.85 | 29.34 | 26.50 |
+| Calendar before | 7.83 | 9.91 | 9.73 | 11.20 | 8.53 |
+| Calendar after | 8.46 | 9.13 | 9.44 | 11.70 | 8.83 |
+| Calendar UA2 | 21.76 | 20.31 | 25.52 | 26.32 | 20.68 |
+| Tall File Manager before | 30.67 | 36.35 | 44.85 | 52.85 | 39.16 |
+| Tall File Manager after | 31.86 | 42.69 | 43.46 | 55.34 | 37.51 |
+
+- [File Manager 1.6.5](https://github.com/FossifyOrg/File-Manager/releases/tag/1.6.5)
+  showed 13 item names at phone size. Both engines and UA2 found TestFolder002
+  with all five single-element queries. The XML contained 109 views on ApkSim
+  and 107 on UA2. Filtering by the TestFolder prefix before indexing excludes
+  the default Android directory.
+- [Calendar 1.12.2](https://github.com/FossifyOrg/Calendar/releases/tag/1.12.2)
+  returned 42 day cells, except the position query which selects day cell 15.
+  First and last labels matched. For the first AND lookup after switching months
+  the medians were 13.66 ms before, 13.81 ms after and 24.20 ms on UA2
+  (18 individual calls each, excluding clicks and 700 ms settling time).
+- On Calendar, both returned 42 hits for a sequence comparison and for
+  `ends-with(lower-case(@resource-id),"month_view_background")`.
+  UA2 returned 42 for `matches(@resource-id,"MONTH_VIEW_BACKGROUND$","i")`.
+  FontoXPath 3.34.0 rejects the third argument. For this ASCII pattern,
+  use `matches(lower-case(@resource-id),"month_view_background$")`.
+  In Settings, Language matched by text and ID on both. Its class was
+  `org.fossify.commons.views.MyTextView` on ApkSim and `android.widget.TextView`
+  on UA2. An engine change cannot resolve that hierarchy difference.
+- The tall profile (720 × 8000, 160 dpi) exposed 131 item names and 700 views.
+  We could only set the profile for the socket launch, so there is no paired UA2
+  number. Timing was sensitive to the first group of calls after launch.
+  For example, the three new AND means were 82.67, 36.57 and 42.69 ms.
+
+### Reproducing the app runs
+
+Use the environment and server APKs from the Compose setup. Place the upstream
+`file-manager-17-foss-release.apk` and `calendar-25-foss-release.apk` under
+`.lab/` as `files.apk` and `calendar.apk`. Run `./bench/build.ps1 -App files`
+and `./bench/build.ps1 -App calendar` in PowerShell. This signs local test
+copies with the same disposable key as the instrumentation runner. Use
+isolated instances and the English locale. File Manager creates 180 empty
+test folders in the new instance's virtual storage.
+
+```sh
+for app in files calendar; do
+  APKSIM_BENCH=$app APKSIM_APP="$PWD/.lab/$app/app.apk" \
+    APKSIM_TEST_APP="$PWD/.lab/$app-runner.apk" \
+    node bench/run.mjs 3 "$app.jsonl" socket tuned
+done
+```
+
+For the tall run set `APKSIM_PROFILE` to a phone profile JSON with the
+dimensions above and run just `socket` with `APKSIM_BENCH=files`.
+
+### Steady state and engine cost
+
+We also ran one tall session per version with `APKSIM_BLOCKS=6` and
+`node bench/run.mjs 0 blocks.jsonl socket`. We discarded the first block and
+took the median of five block means (20 calls per query, rotating order).
+
+| Tall File Manager | Exact | AND | contains | matches | Position |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 30.58 | 35.94 | 35.77 | 38.34 | 38.44 |
+| After | 30.60 | 37.37 | 34.68 | 37.88 | 36.32 |
+
+These end-to-end differences range from a 5.5% improvement to a 4.0% slowdown.
+Even exact lookup without a DOM costs about 31 ms. Every call still reads the
+view dump to detect changes. We do not cache results across calls.
+
+[Replay](replay.mjs) compares ordered element paths and times the same saved
+700-view File Manager dump on Windows with Node 24.24.0. Run it with
+`node bench/replay.mjs path/to/previous/build/lib/source.js files.json`,
+where files.json is the tall screen's dump-views response. Times exclude
+transport and snapshot creation. Fresh trees include DOM construction.
+Each median uses 11 samples after four warm-ups, alternating engine order.
+
+| Query | Reused before | Reused after | Fresh before | Fresh after |
+| --- | ---: | ---: | ---: | ---: |
+| AND | 6.706 | 6.722 | 9.264 | 9.083 |
+| contains | 5.698 | 3.640 | 7.070 | 4.718 |
+| matches | 10.838 | 7.106 | 12.433 | 10.210 |
+| Position | 10.069 | 6.455 | 14.942 | 9.522 |
+
+On the 500-sibling synthetic test, the new reused-tree AND and matches
+medians were 5.063 and 6.120 ms. That larger gain does not generalize to
+the nested File Manager tree. We chose FontoXPath to avoid evaluating
+newer expressions twice and to reduce evaluation time on wide hierarchies.
+
+The replay also accepts [RICO](https://www.interactionmining.org/archive/rico)
+hierarchy JSON files. Four queries on each of 14 archived screens gave the
+same ordered paths before and after (58–300 visible views after conversion).
+Screen IDs were 1428, 2576, 4003, 4671, 17058, 22069, 29323, 38343, 40381,
+41912, 47203, 54791, 57080 and 68519. This checks driver changes offline.
+Only the live tests above compare against the UA2 server.
+
+### Where screen-read time goes
+
+Run `node bench/dump-cost.mjs INSTANCE` against an idle, running ApkSim
+instance on Linux. The [probe](dump-cost.mjs) uses the control socket directly.
+It times 30 calls after five warm-ups. These are separate experiments in ms,
+not additive phases. Replay sends a saved frame through a local Node Unix
+socket without asking the simulator to walk the UI.
+
+| File Manager | Phone median | Tall median | Tall p95 |
+| --- | ---: | ---: | ---: |
+| dump-views and byte comparison | 8.069 | 31.950 | 36.960 |
+| windows and JSON parsing | 0.652 | 0.555 | 0.654 |
+| ping | 0.512 | 0.471 | 0.536 |
+| Replay full response | 0.947 | 1.586 | 3.822 |
+| Decode and parse saved JSON | 0.567 | 2.375 | 2.800 |
+| Build tree from parsed JSON | 0.028 | 0.429 | 0.542 |
+
+All 35 dumps per profile were byte-identical (272,177 and 1,501,096 bytes).
+The driver already skips parsing and rebuilding on identical dumps. Replay
+suggests limited scope for further socket-only improvements. It cannot
+isolate time spent inside the simulator.
+
+Current package and activity now read the focused window title and fall back
+to the full hierarchy if it lacks a component. Both profiles gave the same
+component through either command. Accepting or dismissing a dialog button
+and tapping an unfocused editor reuse the element resolved within that
+operation. Focus is checked again after the tap. Separate WebDriver searches
+still request fresh dumps, even on a stationary screen.

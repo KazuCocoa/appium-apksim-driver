@@ -20,8 +20,7 @@
   "dependencies": {
     "@xmldom/xmldom": "0.9.12",
     "fontoxpath": "3.34.0",
-    "pngjs": "^7.0.0",
-    "xpath": "0.1.0"
+    "pngjs": "^7.0.0"
   },
   "devDependencies": {
     "@appium/http-server": "^1.0.3",
@@ -29,7 +28,8 @@
     "@types/pngjs": "^6.0.5",
     "appium": "4.1.0",
     "prettier": "^3.7.0",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "xpath": "0.1.0"
   },
   "peerDependencies": {
     "appium": "^4.1.0"

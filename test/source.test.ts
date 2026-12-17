@@ -90,6 +90,10 @@ for (const query of [
   '//*[@displayed="true"]',
   '//*[@resource-id="items"]/*',
   '//*[contains(@text,"B")]',
+  '//*[@*="outside"]',
+  '//*[@unknown or @text="Outside"]',
+  '(//android.widget.TextView)[last()]',
+  '//*[@resource-id="entry"]/following::android.widget.TextView',
   '/hierarchy/android.widget.FrameLayout/android.view.View/android.widget.TextView',
 ]) {
   test('matches serialized XPath ' + query, async () => {
@@ -136,10 +140,25 @@ for (const many of [false, true]) {
   );
 }
 
+for (const query of [
+  '//*[matches(lower-case(@text),"^outside$")]',
+  '//*[ends-with(lower-case(@text),"side")]',
+  '//*[@resource-id=("outside","missing")]',
+]) {
+  test('evaluates XPath 2 expression ' + query, async () => {
+    const {driver, find} = fixture();
+    const [match] = await driver.findElOrEls('xpath', query, true);
+    assert.equal(await driver.getAttribute('resource-id', Object.values(match)[0]), 'outside');
+    assert.deepEqual(await driver.findElOrEls('xpath', query, true, await find('items')), []);
+  });
+}
+
 test('invalid XPath fails immediately', async () => {
   const {driver} = fixture();
   driver.implicitWaitMs = 500;
-  await assert.rejects(driver.findElOrEls('xpath', '//*[', true), {name: 'InvalidSelectorError'});
+  for (const query of ['//*[', 'count(//*)', '//@text']) {
+    await assert.rejects(driver.findElOrEls('xpath', query, true), {name: 'InvalidSelectorError'});
+  }
 });
 
 test('always polls the socket and invalidates cached XML and XPath on change', async () => {

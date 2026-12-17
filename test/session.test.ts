@@ -25,6 +25,22 @@ for (const invalid of [{app: 'relative.apk'}, {appPackage: '--help'}, {appPackag
   });
 }
 
+test('reads the focused component without requesting the view hierarchy', async () => {
+  const driver = new ApkSimDriver();
+  const windows = [
+    {id: 1, title: 'other/Other'},
+    {id: 2, title: 'demo/demo.Main', activity: 'demo/.Main'},
+  ];
+  let focusedWindow = 2;
+  driver.command = async (cmd) => {
+    assert.equal(cmd, 'windows');
+    return Buffer.from(JSON.stringify({windows, focusedWindow}));
+  };
+  assert.equal(await driver.getCurrentActivity(), 'demo.Main');
+  focusedWindow = 1;
+  assert.equal(await driver.getCurrentPackage(), 'other');
+});
+
 test('uses focused window for source, active element and lookup until settings change', async () => {
   const driver = new ApkSimDriver();
   const title = appPackage + '/.Main';
@@ -36,7 +52,7 @@ test('uses focused window for source, active element and lookup until settings c
   }));
   driver.command = async (cmd) => {
     if (cmd === 'back') windows.shift();
-    else assert.equal(cmd, 'dump-views');
+    else assert.ok(['windows', 'dump-views'].includes(cmd));
     return Buffer.from(JSON.stringify({windows}));
   };
   assert.equal(await driver.getCurrentPackage(), appPackage);

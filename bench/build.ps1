@@ -1,5 +1,8 @@
 # Run from the repository root using PowerShell 7.
-param([string]$Gradle = 'gradle')
+param(
+    [string]$Gradle = 'gradle',
+    [ValidateSet('compose','calendar','files')][string]$App = 'compose'
+)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $bt="$env:ANDROID_HOME/build-tools/36.0.0"
@@ -9,19 +12,32 @@ New-Item -ItemType Directory -Force .lab/build | Out-Null
 if (!(Test-Path .lab/build/test.keys)) {
     keytool -genkeypair -keystore .lab/build/test.keys -storepass android -keypass android -alias debug -keyalg RSA -dname CN=Test -validity 365
 }
-& $Gradle -p fixture assembleDebug
-New-Item -ItemType Directory -Force .lab/uia2 | Out-Null
-Push-Location .lab/uia2
+$dir=".lab/$App"
+New-Item -ItemType Directory -Force $dir | Out-Null
+if ($App -eq 'compose') {
+    & $Gradle -p fixture assembleDebug
+    $apk='fixture/build/outputs/apk/debug/compose-check-debug.apk'
+    $packageName='dev.example.simcheck'
+    $activity="$packageName.MainActivity"
+} else {
+    $packageName=if ($App -eq 'calendar') {'org.fossify.calendar'} else {'org.fossify.filemanager'}
+    $activity="$packageName.activities.MainActivity"
+    $apk="$dir/app.apk"
+    & "$bt/apksigner.bat" sign --ks .lab/build/test.keys --ks-pass pass:android --out $apk ".lab/$App.apk"
+}
+(Get-Content bench/Boot.java -Raw).Replace('dev.example.simcheck.MainActivity',$activity) | Set-Content "$dir/Boot.java"
+(Get-Content bench/AndroidManifest.xml -Raw).Replace('android:targetPackage="dev.example.simcheck"', 'android:targetPackage="'+$packageName+'"') | Set-Content "$dir/AndroidManifest.xml"
+Push-Location $dir
 try {
     $junit=(Get-ChildItem "$HOME/.gradle/caches/modules-2/files-2.1/junit/junit/4.13.2" -Filter junit-4.13.2.jar -Recurse | Select-Object -First 1).FullName
-    javac --release 8 -cp "$jar;$junit" -d . ../../bench/Boot.java
+    javac --release 8 -cp "$jar;$junit" -d . Boot.java
     & "$bt/d8.bat" --lib $jar --lib $junit --min-api 26 dev/example/simcheck/Boot.class
-    & "$bt/aapt2.exe" link -I $jar --manifest ../../bench/AndroidManifest.xml -o unsigned.apk
+    & "$bt/aapt2.exe" link -I $jar --manifest AndroidManifest.xml -o unsigned.apk
     $dst=[IO.Compression.ZipFile]::Open("$PWD/unsigned.apk",'Update')
     try {
         $i=0
-        foreach ($apk in 'appium-uiautomator2-server-debug-androidTest.apk','appium-uiautomator2-server-v9.11.1.apk') {
-            $src=[IO.Compression.ZipFile]::OpenRead("$apks/$apk")
+        foreach ($serverApk in 'appium-uiautomator2-server-debug-androidTest.apk','appium-uiautomator2-server-v9.11.1.apk') {
+            $src=[IO.Compression.ZipFile]::OpenRead("$apks/$serverApk")
             try {
                 foreach ($entry in ($src.Entries | Where-Object FullName -Match '^classes\d*\.dex$')) {
                     $i++
@@ -36,15 +52,14 @@ try {
     } finally { $dst.Dispose() }
 } finally { Pop-Location }
 
-$apk='fixture/build/outputs/apk/debug/compose-check-debug.apk'
-$target='.lab/compose-unsigned.apk'
-Copy-Item .lab/uia2/unsigned.apk $target
+$target="$dir/combined.apk"
+Copy-Item "$dir/unsigned.apk" $target
 $zip=[IO.Compression.ZipFile]::Open((Resolve-Path $target),'Update')
-$app=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $apk))
+$archive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $apk))
 try {
     # Instrumentation loads its own AndroidX classes first. Put the fixture's
     # compatible Lifecycle and Kotlin versions ahead of the older server copies.
-    $dex = @($app.Entries | Where-Object FullName -Match '^classes\d*\.dex$')
+    $dex = @($archive.Entries | Where-Object FullName -Match '^classes\d*\.dex$')
     $old = @($zip.Entries | Where-Object FullName -Match '^classes\d*\.dex$')
     $i = $old.Count
     foreach ($entry in $dex) {
@@ -58,6 +73,6 @@ try {
         $stream = $entry.Open()
         try { $stream.CopyTo($out) } finally { $stream.Dispose(); $out.Dispose() }
     }
-} finally { $app.Dispose(); $zip.Dispose() }
-& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" sign --ks .lab/build/test.keys --ks-pass pass:android --out .lab/compose-runner.apk $target
-& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" verify .lab/compose-runner.apk
+} finally { $archive.Dispose(); $zip.Dispose() }
+& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" sign --ks .lab/build/test.keys --ks-pass pass:android --out ".lab/$App-runner.apk" $target
+& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" verify ".lab/$App-runner.apk"
