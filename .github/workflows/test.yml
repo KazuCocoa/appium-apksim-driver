@@ -26,7 +26,7 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Build Compose fixture
         run: |
-          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
           mkdir -p .lab/build
           keytool -genkeypair -keystore .lab/build/test.keys -storepass android -keypass android -alias debug -keyalg RSA -dname CN=Test -validity 30
           gradle -p fixture assembleDebug
