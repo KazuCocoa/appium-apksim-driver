@@ -71,8 +71,13 @@ export async function startApp(instance: string, options: StartAppOptions, runne
     if (pid) await (stopping ??= terminateGroup(pid));
     await exited;
   }
-  // A later explicit stop still reports any cleanup error.
-  child.once('exit', () => stop().catch(() => {}));
+  child.once('exit', () => {
+    // A detached descendant can keep stderr open after the CLI exits.
+    const drain = setTimeout(() => child.stderr.destroy(), 1000);
+    child.once('close', () => clearTimeout(drain));
+    // A later explicit stop still reports any cleanup error.
+    void stop().catch(() => {});
+  });
   return {
     get isRunning() {
       return !!pid && child.exitCode === null && child.signalCode === null;
