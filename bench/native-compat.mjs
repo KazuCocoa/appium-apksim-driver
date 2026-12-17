@@ -1,22 +1,9 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 
-const base = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
+import {key, request} from './request.mjs';
+
 const caps = JSON.parse(process.env.APPIUM_CAPS);
-const key = 'element-6066-11e4-a52e-4f735466cecf';
-
-async function request(path, body, method = body ? 'POST' : 'GET') {
-  const response = await fetch(base + path, {
-    method,
-    headers: {'content-type': 'application/json'},
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120000),
-  });
-  const {value} = await response.json();
-  if (!response.ok) throw Object.assign(new Error(value.message), {code: value.error});
-  return value;
-}
-
 const {sessionId} = await request('/session', {capabilities: {alwaysMatch: caps, firstMatch: [{}]}});
 const path = '/session/' + sessionId;
 const cmd = (route, body) => request(path + route, body);

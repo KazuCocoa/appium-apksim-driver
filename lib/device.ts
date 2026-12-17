@@ -7,6 +7,11 @@ import type {launch} from './launch.js';
 export const constraints = {
   apksimInstance: {presence: true, isString: true},
   appPackage: {isString: true},
+  appActivity: {isString: true},
+  appWaitPackage: {isString: true},
+  appWaitActivity: {isString: true},
+  appWaitDuration: {isNumber: true},
+  autoLaunch: {isBoolean: true},
   apksimProfile: {isString: true},
   apksimNightMode: {isBoolean: true},
   apksimSensorPose: {isString: true},
@@ -165,23 +170,32 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
     return lines.slice(last + 1).map((message) => ({timestamp, level: 'ALL', message}));
   }
 
+  async isAppInstalled(appId: string) {
+    if (!this.process) throw new errors.UnsupportedOperationError('A managed session is required');
+    return this.process.isInstalled(appId);
+  }
+
   async queryAppState(appId: string) {
     if (this.opts.apksimWebViewRunner) throw new errors.UnsupportedOperationError();
     this.packageName ||= await this.getCurrentPackage();
-    if (appId !== this.packageName)
+    if (appId !== this.packageName) {
+      if (this.process && !(await this.isAppInstalled(appId))) return 0;
       throw new errors.UnsupportedOperationError('Only the session package is supported');
+    }
     try {
       return (await this.command('ping')).toString().trim() === 'pong' ? 4 : 1;
     } catch (err) {
       if (['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes((err as NodeJS.ErrnoException).code ?? ''))
-        return 1;
+        return this.process && !(await this.isAppInstalled(appId)) ? 0 : 1;
       throw err;
     }
   }
 
   async changeApp(appId: string, activate: boolean) {
     if (!this.process) throw new errors.UnsupportedOperationError('A managed session is required');
-    const running = (await this.queryAppState(appId)) === 4;
+    const state = await this.queryAppState(appId);
+    if (state === 0) throw new errors.InvalidArgumentError('Package is not installed: ' + appId);
+    const running = state === 4;
     if (activate === running) return false;
     this.resetElements();
     this.lastLog = undefined;

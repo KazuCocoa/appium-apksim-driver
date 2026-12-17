@@ -18,6 +18,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
+    "@appium/apksim": "file:.lab/appium-android/packages/apksim",
     "@xmldom/xmldom": "0.9.12",
     "fontoxpath": "3.34.0",
     "pngjs": "^7.0.0"

@@ -1,3 +1,4 @@
+import {posix} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
 import * as api from 'appium/driver.js';
@@ -62,7 +63,11 @@ export class ApkSimDriver extends DeviceDriver {
       this.path = socketPath(this.opts.apksimInstance);
       if (this.opts.app || this.opts.appPackage) {
         this.assertFeatureEnabled('apksim_launch');
-        if (this.opts.fullReset) throw Error('fullReset is unsupported');
+        const {appWaitDuration, appWaitActivity, appWaitPackage, apksimWebViewRunner} = this.opts;
+        if (appWaitDuration != null && (!Number.isSafeInteger(appWaitDuration) || appWaitDuration < 0))
+          throw new errors.InvalidArgumentError('Expected non-negative integer appWaitDuration');
+        if (apksimWebViewRunner && (appWaitActivity || appWaitPackage || appWaitDuration != null))
+          throw new errors.InvalidArgumentError('Activity waits require a native session');
         if (this.opts.apksimWebView || this.opts.apksimWebViewRunner) this.bridge = await openBridge();
         this.process = await launch(
           this.opts as LaunchOptions,
@@ -76,8 +81,20 @@ export class ApkSimDriver extends DeviceDriver {
           this.locatorStrategies = webStrategies;
           return session;
         }
+        if (this.opts.autoLaunch === false) {
+          this.packageName = this.opts.appPackage;
+          return session;
+        }
         await this.configureEnvironment();
+        const focusedPackage = await this.waitForActivity();
+        this.packageName = this.opts.appPackage ?? focusedPackage;
       } else if (
+        this.opts.appActivity ||
+        this.opts.appWaitActivity ||
+        this.opts.appWaitPackage ||
+        this.opts.appWaitDuration != null ||
+        this.opts.autoLaunch === false ||
+        this.opts.fullReset ||
         this.opts.apksimWebViewRunner ||
         this.opts.apksimWebView ||
         this.opts.apksimProfile ||
@@ -88,10 +105,6 @@ export class ApkSimDriver extends DeviceDriver {
       }
       if ((await this.command('ping')).toString().trim() !== 'pong')
         throw Error('Unexpected apksim response');
-      if (this.process) this.packageName = await this.getCurrentPackage();
-      if (this.opts.appPackage && this.opts.appPackage !== this.packageName) {
-        throw Error('Launched package does not match appPackage');
-      }
       return session;
     } catch (err) {
       await this.deleteSession(session[0]);
@@ -272,6 +285,36 @@ export class ApkSimDriver extends DeviceDriver {
       return {packageName, activity};
     }
     return this.tree();
+  }
+
+  async waitForActivity() {
+    const {
+      appActivity,
+      appPackage,
+      appWaitPackage = appPackage,
+      appWaitActivity = appActivity,
+      appWaitDuration = 20000,
+    } = this.opts;
+    const deadline = performance.now() + appWaitDuration;
+    const patterns = appWaitActivity?.split(',').map((name) => name.trim());
+    for (;;) {
+      const {packageName, activity} = await this.windowInfo();
+      const full = activity?.startsWith('.') ? packageName + activity : activity;
+      const packageReady = !appWaitPackage || packageName === appWaitPackage;
+      const activityReady =
+        !patterns ||
+        (full &&
+          patterns.some((pattern) =>
+            posix.matchesGlob(full, pattern.startsWith('.') ? packageName + pattern : pattern),
+          ));
+      if (packageReady && activityReady) return packageName;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) {
+        const expected = `${appWaitPackage ?? '*'}/${appWaitActivity ?? '*'}`;
+        throw Error(`Timed out waiting for ${expected}. Last window was ${packageName}/${activity}`);
+      }
+      await wait(Math.min(100, remaining));
+    }
   }
 
   async getCurrentPackage() {

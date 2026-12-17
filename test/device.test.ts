@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {ApkSimDriver} from '../lib/driver.js';
-import {launchArgs} from '../lib/launch.js';
+import {appOptions} from '../lib/launch.js';
 import {snapshot} from '../lib/source.js';
 
 function simulator(responses: Record<string, unknown> = {}) {
@@ -18,8 +18,8 @@ function simulator(responses: Record<string, unknown> = {}) {
 
 test('passes only built-in device profiles to the launcher', () => {
   const opts = {apksimInstance: 'demo', appPackage: 'dev.test'};
-  assert.deepEqual(launchArgs({...opts, apksimProfile: 'tablet'}).slice(-2), ['--profile', 'tablet']);
-  assert.throws(() => launchArgs({...opts, apksimProfile: '../user.json'}));
+  assert.deepEqual(appOptions({...opts, apksimProfile: 'tablet'}).profile, 'tablet');
+  assert.throws(() => appOptions({...opts, apksimProfile: '../user.json'}));
 });
 
 test('IME hide uses Escape only while requested and never sends Back', async () => {

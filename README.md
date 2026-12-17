@@ -5,12 +5,32 @@ The driver connects to the simulator's local Unix socket.
 The protocol is undocumented. The tested combination is Android CLI 1.1.17205650,
 Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 
+## Documentation
+
+- [Architecture](docs/architecture.md) covers process ownership, native socket commands, element lookup and WebView routing.
+- [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
+- [Benchmark comparisons](docs/comparisons.md) separate runtime and automation backend measurements.
+
 ## Install and run
 
 Use the same Linux user and HOME for the Android CLI and Appium. Use trusted APKs
 because apksim executes app code on the host. Bind Appium to loopback.
 
-From the driver checkout, with Appium 4 available on PATH:
+This checkout depends on `startApp()` from [appium-android PR #254](https://github.com/appium/appium-android/pull/254).
+Until it ships on npm, build the same revision as CI from the driver root.
+
+```sh
+git init .lab/appium-android
+git -C .lab/appium-android fetch --depth=1 https://github.com/appium/appium-android.git 8e5f99df666f72f44f5db4eb9491cde799aca1c3
+git -C .lab/appium-android checkout --detach FETCH_HEAD
+(
+  cd .lab/appium-android
+  npm ci --ignore-scripts -w @appium/apksim --include-workspace-root
+  npm run build -w @appium/apksim
+)
+```
+
+With Appium 4 available on PATH:
 
 ```sh
 npm ci
@@ -70,13 +90,18 @@ appium --address 127.0.0.1 --use-drivers apksim --allow-insecure apksim:apksim_l
 ```
 
 Replace `appium:app` with `appium:appPackage` to launch a previously installed
-package by name. When both are supplied, the driver checks the package after
-launch. Managed sessions preserve the named instance by default. Explicit
-`appium:noReset: false` runs the APK in a separate temporary instance
-and discards that instance on session deletion. This also works with a
-previously installed standalone APK. Split packages require noReset enabled.
-A managed session closes its process on deletion even with noReset enabled.
-Full reset is unsupported. Omit both launch capabilities to attach as above.
+package by name. Omit both to attach to a running instance. A managed session
+always closes its process on deletion. Choose the data lifetime separately.
+
+| Managed launch | Data visible to the session |
+| --- | --- |
+| `appium:noReset` omitted or true | The named instance retains data between sessions. |
+| `appium:noReset: false` | A temporary instance starts clean from the supplied or previously installed standalone APK. |
+| `appium:fullReset: true` | A temporary instance installs the supplied standalone APK. Requires `appium:app`. Omit noReset or set it to false. |
+
+Deleting a clean session discards its temporary instance. Unlike a UiAutomator2
+reset, this leaves the original installation and its data intact. A later
+noReset session can still see the old data. Use noReset for installed split APKs.
 
 ## TypeScript, Ruby and device commands
 
@@ -94,6 +119,11 @@ Managed sessions accept the following optional capabilities.
 
 | Capability | Values |
 | --- | --- |
+| `appium:appActivity` | Initial activity, such as `.DetailActivity` or its fully qualified class name |
+| `appium:appWaitActivity` | Comma-separated activity names with optional wildcards. Defaults to appActivity. |
+| `appium:appWaitPackage` | Expected focused package. Defaults to appPackage. |
+| `appium:appWaitDuration` | Activity wait in milliseconds after simulator startup (default 20000) |
+| `appium:autoLaunch` | Set false to install without starting. Requires appPackage. |
 | `appium:apksimProfile` | phone, phone-small, tablet, foldable, tv, wear, auto |
 | `appium:apksimNightMode` | true or false |
 | `appium:apksimSensorPose` | portrait, reverse-portrait, landscape, reverse-landscape, flat, face-down |
@@ -106,9 +136,11 @@ framework resource IDs. Custom dialogs may need ordinary element commands.
 Selenium log endpoints expose up to 500 recent logcat lines per read with
 retrieval timestamps. Repeated reads use the previous last line as a cursor.
 
-App state supports the session package only (4 for reachable and 1 for stopped).
-Use terminate and activate on managed sessions. After a crash or closed activity,
-call activate to relaunch, then locate elements again. Commands that might have
+Managed native sessions support `isAppInstalled` and report state 0 for
+missing packages. For the session package, state 1 means stopped and 4 means
+the control socket is reachable. ApkSim cannot distinguish Android background
+states 2 and 3. Use `terminateApp` to stop the app and `activateApp` to open
+its launcher after a stop or deferred start. Locate elements again after restarting. Commands that might have
 changed the app are never automatically replayed.
 
 ## Native ID lookup
@@ -139,7 +171,9 @@ APPIUM_CAPS='{"platformName":"Android","appium:automationName":"UiAutomator2","a
 
 The test checks native attributes, activity and package names, Unicode input,
 clear, and visible rows after relative and multi-step swipes. It ran on an
-API 35 Android Emulator with UiAutomator2 Driver 7.0.0 and on ApkSim API 37.
+API 35 Android Emulator using ADB and UiAutomator2 Driver 7.0.0, and on ApkSim API 37
+using the control socket. The XPath benchmarks below use a separate setup
+with both backends on ApkSim.
 The test uses the list rectangle to accommodate different screen offsets.
 
 - Native `getAttribute` accepts case-insensitive names. `name` reads the text.
@@ -150,6 +184,26 @@ The test uses the list rectangle to accommodate different screen offsets.
 - `currentActivity` shortens a class in the current package to a leading-dot
   name such as `.activities.MainActivity`. Classes outside the package keep
   their full name.
+
+### App lifecycle comparison
+
+Run `node bench/lifecycle.mjs` with the same APPIUM_CAPS examples above
+in place of `node bench/native-compat.mjs`. Use a new ApkSim instance name
+and a disposable Android emulator with no fixture data. The UiAutomator2 test
+clears and uninstalls the fixture. Add `"appium:forceAppLaunch":true` and
+`"appium:shouldTerminateApp":true` to its capabilities so each session starts
+a new process even when retaining data.
+
+The same five sessions produced these results on ApkSim API 37 (Appium 4.1.0)
+and Android Emulator API 35 (UiAutomator2 7.0.0, Appium 3.4.2).
+
+| Session | Observed on both |
+| --- | --- |
+| First launch | Opened `.LifecycleActivity` and changed the persistent counter from 0 to 1. |
+| Reopen with noReset | Counter went from 1 to 2. Terminate returned true, then false. The package remained installed in state 1. Activation opened `.MainActivity` in state 4. |
+| noReset false | Counter started at 0. |
+| fullReset true | Counter started at 0. |
+| autoLaunch false | Installed in state 1. Activation opened `.MainActivity` in state 4. |
 
 ## Native windows
 

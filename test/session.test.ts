@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {test} from 'node:test';
 
 import {ApkSimDriver} from '../lib/driver.js';
-import {launchArgs} from '../lib/launch.js';
+import {appOptions} from '../lib/launch.js';
 
 const appPackage = 'dev.example.demo';
 const apksimInstance = 'test';
@@ -11,17 +11,16 @@ const app = resolve('my app.apk');
 
 for (const target of [{app}, {appPackage}]) {
   test('launches ' + Object.keys(target)[0] + ' without wiping the instance', () => {
-    assert.deepEqual(launchArgs({...target, apksimInstance}).slice(3), [
-      ...(target.app ? [app] : ['run', appPackage]),
-      '--instance',
-      apksimInstance,
-      '--headless',
-    ]);
+    assert.deepEqual(appOptions({...target, apksimInstance}), {
+      ...target,
+      appActivity: undefined,
+      profile: undefined,
+    });
   });
 }
 for (const invalid of [{app: 'relative.apk'}, {appPackage: '--help'}, {appPackage: '../app'}, {}]) {
   test('rejects invalid launch ' + JSON.stringify(invalid), () => {
-    assert.throws(() => launchArgs({apksimInstance, ...invalid}));
+    assert.throws(() => appOptions({apksimInstance, ...invalid}));
   });
 }
 
@@ -128,4 +127,64 @@ test('native IDs distinguish bare Compose tags from fully qualified resources', 
     const [element] = Object.values(await driver.findElOrEls('id', id, false));
     assert.equal(await driver.getText(element), text);
   }
+});
+
+test('uses the APK for initial launch when appPackage is also supplied', () => {
+  const appActivity = '.Detail';
+  assert.deepEqual(appOptions({app, appPackage, apksimInstance, appActivity}), {
+    app,
+    appActivity,
+    profile: undefined,
+  });
+});
+
+test('matches focused package and activity, including aliases and alternatives', async () => {
+  const driver = new ApkSimDriver();
+  Object.assign(driver.opts, {appPackage, appActivity: '.Main', appWaitDuration: 0});
+  driver.command = async (line) => {
+    assert.equal(line, 'windows');
+    return Buffer.from(JSON.stringify({focusedWindow: 1, windows: [{id: 1, title: appPackage + '/.Main'}]}));
+  };
+  for (const appWaitActivity of [undefined, appPackage + '.Main', '.Other, *.Main']) {
+    Object.assign(driver.opts, {appWaitActivity});
+    assert.equal(await driver.waitForActivity(), appPackage);
+  }
+  for (const [appWaitPackage, appWaitActivity] of [
+    ['other', '*'],
+    [appPackage, '.Other'],
+  ]) {
+    Object.assign(driver.opts, {appWaitPackage, appWaitActivity});
+    await assert.rejects(driver.waitForActivity(), /Timed out waiting.*demo\/\.Main/);
+  }
+});
+
+test('distinguishes missing and stopped packages and invalidates elements on termination', async () => {
+  const driver = new ApkSimDriver();
+  driver.packageName = appPackage;
+  let running = true;
+  driver.process = {
+    path: '',
+    isInstalled: async (id) => id === appPackage,
+    terminate: async () => {
+      running = false;
+    },
+    restart: async () => {
+      running = true;
+    },
+    stop: async () => {},
+  };
+  driver.command = async (line) => {
+    assert.equal(line, 'ping');
+    if (!running) throw Object.assign(Error('stopped'), {code: 'ENOENT'});
+    return Buffer.from('pong');
+  };
+  driver.refs.set('old', {path: '0', identity: 'old'});
+  assert.equal(await driver.queryAppState('missing'), 0);
+  await assert.rejects(driver.activateApp('missing'), /not installed/);
+  assert.equal(await driver.terminateApp(appPackage), true);
+  assert.equal(driver.refs.size, 0);
+  assert.equal(await driver.queryAppState(appPackage), 1);
+  assert.equal(await driver.terminateApp(appPackage), false);
+  await driver.activateApp(appPackage);
+  assert.equal(await driver.queryAppState(appPackage), 4);
 });

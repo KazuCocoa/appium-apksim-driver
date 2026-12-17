@@ -1,0 +1,95 @@
+# UiAutomator2 compatibility
+
+Can the same test run with only a capabilities change? **Yes for the native
+flows below marked Matched.** A test that needs an Android system service,
+a UiSelector expression or a background app state needs separate handling.
+
+[Architecture](architecture.md) · [Benchmark comparisons](comparisons.md) · [Setup](../README.md#sharing-a-native-test-with-uiautomator2)
+
+## Switching drivers
+
+Keep your test body and WebDriver client unchanged. Select one set of
+capabilities at session creation. These examples assume the fixture APK is
+accessible on each server and managed launch is enabled for ApkSim.
+
+**UiAutomator2**
+
+```json
+{
+  "platformName": "Android",
+  "appium:automationName": "UiAutomator2",
+  "appium:udid": "emulator-5582",
+  "appium:app": "/path/to/compose-check-debug.apk",
+  "appium:noReset": false,
+  "appium:settings[disableIdLocatorAutocompletion]": true
+}
+```
+
+**ApkSim**
+
+```json
+{
+  "platformName": "Android",
+  "appium:automationName": "ApkSim",
+  "appium:apksimInstance": "compat",
+  "appium:app": "/path/to/compose-check-debug.apk",
+  "appium:noReset": false
+}
+```
+
+Use literal Compose tags and fully qualified resource IDs on both. Set
+`disableIdLocatorAutocompletion` only on UA2. For a physical Android device,
+replace the UA2 serial with its ADB serial. The comparisons here used an emulator.
+
+## Reading the tables
+
+- **Matched** means the same assertions passed on both drivers for the stated case.
+- **Partial** means the operation has a known difference or supports a subset.
+- **Implemented** means the driver has this feature. The shared tests do not establish parity.
+- **Unsupported** means this driver lacks the feature.
+
+The shared tests used UiAutomator2 Driver 7.0.0 on Appium 3.4.2 with ADB
+and Android Emulator API 35, and ApkSim Driver on Appium 4.1.0 with Android
+CLI 1.1.17205650, API 37 and WSL 2. These are functional checks. The
+[UA2 performance experiments](comparisons.md) used different configurations.
+
+## Launch and lifecycle
+
+| UA2 capability or command | ApkSim | What to expect |
+| --- | --- | --- |
+| `app`, `appPackage`, `appActivity` | Matched | The fixture opened its non-launcher `.LifecycleActivity` with all three supplied. Use a local standalone APK. |
+| `appWaitPackage`, `appWaitActivity`, `appWaitDuration` | Matched | The package and `.Missing,*.LifecycleActivity` matched within 10 seconds. ApkSim starts this wait after simulator startup. |
+| `autoLaunch: false` | Matched | With `appPackage`, the package was installed in state 1. Activation opened its launcher in state 4. |
+| `noReset: true` | Matched | The saved counter survived across sessions. Managed ApkSim closes the process on session deletion. |
+| Omitted `noReset`, `forceAppLaunch`, `shouldTerminateApp` | Partial | ApkSim preserves the named instance by default and owns its managed process. Set `noReset` explicitly. The lifecycle test sets the two process flags only on UA2. |
+| `noReset: false`, `fullReset: true` | Partial | Both opened with a zero counter. ApkSim discards a temporary instance. Existing data can reappear in a later named session. Full reset requires an APK. |
+| `isAppInstalled`, `terminateApp`, `activateApp` | Matched | In managed mode the fixture stayed installed. Termination returned true then false. Activation opened `.MainActivity`. |
+| `queryAppState` | Partial | Managed native sessions report 0 for absent, 1 for stopped and 4 for a reachable session app. No background states 2 or 3. |
+| `currentActivity`, `currentPackage` | Matched | The fixture returned `.MainActivity` and `dev.example.simcheck`. ApkSim derives these from the focused window. |
+
+## Native UI
+
+| UA2 feature | ApkSim | Guidance for shared tests |
+| --- | --- | --- |
+| ID and accessibility ID | Matched | Bare Compose IDs such as `editor` and accessibility label `Send` worked. The app must expose Compose tags as resource IDs. |
+| Class name, child lookup and implicit waits | Implemented | Use relative XPath inside an element. Prefer stable IDs when Compose classes differ. |
+| Page source and XPath | Partial | The hierarchy comes from simulator views. Classes, inferred attributes, clipping and XPath functions can differ. Avoid absolute paths and window IDs. See [source details](../README.md#page-source-compatibility). |
+| `getAttribute` | Matched | The fixture checks text, name, class aliases, resource IDs, descriptions, package, selected flags and unknown attribute errors. WebDriver aliases do not become XML attributes. |
+| Send keys and clear | Matched | `Hello 日本語` round-tripped and cleared in Compose. Masked or selected text can behave differently. |
+| Click, element text and rectangle | Matched | The counter changed after a click. The list rectangle supplied gesture coordinates. Screen offsets can differ. |
+| W3C single-touch swipes | Matched | Relative moves, a two-step swipe and a pause revealed row 9 and restored row 0. |
+| Other W3C actions | Partial | One touch or keyboard source. No multi-touch, modifier chords or held keys across commands. See [action limits](../README.md#commands). |
+| Full and element screenshots | Implemented | The driver returns a PNG or crops the current screenshot. Pixel equivalence depends on rendering and device profile. |
+| Orientation, window size, keyboard, alerts and logcat | Partial | Profile limits apply. Keyboard visibility reflects the IME request. Alert handling uses framework IDs. Logcat reads at most 500 lines per request. |
+| Settings | Partial | `enableMultiWindows` controls native window inclusion. Do not assume UA2-specific idle or XPath settings apply. |
+| `-android uiautomator` and `mobile:` extensions | Unsupported | Prefer IDs, XPath and W3C actions for shared tests. |
+| WebView contexts | Partial | A helper in the app or a signed runner is required. The runner has no native context. See [WebView setup](../README.md#experimental-webview-support). |
+
+## Recheck compatibility
+
+Run [native-compat.mjs](../bench/native-compat.mjs) and
+[lifecycle.mjs](../bench/lifecycle.mjs) against both servers using the
+[fixture instructions](../README.md#sharing-a-native-test-with-uiautomator2).
+The lifecycle test needs a fresh instance and a disposable emulator. It
+clears and uninstalls the fixture on UA2. Use the same assertions for both
+backends and record any capability differences when adding a Matched row.
