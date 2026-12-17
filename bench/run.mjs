@@ -34,8 +34,9 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
 
 async function trial(backend, index) {
   const socket = backend === 'socket';
+  const timeout = env.APKSIM_BENCH_TIMEOUT ?? '90';
   const args = socket
-    ? [APKSIM_APP, '--instance', instance, '--headless', '--timeout', '90']
+    ? [APKSIM_APP, '--instance', instance, '--headless', '--timeout', timeout]
     : [
         'am',
         '--instance',
@@ -44,7 +45,7 @@ async function trial(backend, index) {
         '-w',
         '-r',
         '--timeout',
-        '90',
+        timeout,
         '-e',
         'disableAnalytics',
         'true',

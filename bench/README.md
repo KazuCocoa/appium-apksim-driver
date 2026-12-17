@@ -330,8 +330,9 @@ Small differences can reflect load. The exact path did not change.
   `org.fossify.commons.views.MyTextView` on ApkSim and `android.widget.TextView`
   on UA2. An engine change cannot resolve that hierarchy difference.
 - The tall profile (720 × 8000, 160 dpi) exposed 131 item names and 700 views.
-  We could only set the profile for the socket launch, so there is no paired UA2
-  number. Timing was sensitive to the first group of calls after launch.
+  The original socket-only run used an explicit profile. See the later
+  [paired UA2 run](#tall-screen-comparison) for the same viewport on both backends.
+  Timing was sensitive to the first group of calls after launch.
   For example, the three new AND means were 82.67, 36.57 and 42.69 ms.
 
 ### Reproducing the app runs
@@ -473,3 +474,61 @@ APKSIM_BENCH=files APKSIM_BLOCKS=6 node bench/run.mjs 0 default.jsonl uia2
 export APKSIM_APP="$PWD/.lab/calendar/app.apk" APKSIM_TEST_APP="$PWD/.lab/calendar-runner.apk"
 APKSIM_BENCH=calendar node bench/run.mjs 3 months.jsonl tuned socket
 ```
+
+### Tall screen comparison
+
+The [tall screen results](../README.md#tall-file-manager-screen) use the
+same driver code as a8f8505 and the same File Manager test data. The
+[raw samples](fossify.jsonl) have label `a8f8505-tall`. Each backend used
+one session with six blocks. After discarding block zero we took the
+median of five 20-call means per selector. The three sessions ran in
+sequence (socket, tuned, uia2). Small differences between idle settings
+can reflect run order. Source and label checks ran outside the timed loops.
+
+All 18 blocks had identical first-view bounds and ordered label hashes.
+The complete hierarchy differed by two views. The selectors target the
+same item near the start of the list. The results describe repeated lookups
+on a stationary screen and do not measure scrolls or refreshes.
+
+#### Running the tall comparison
+
+In Android CLI 1.1.17205650 on Linux, `am instrument` did not accept
+`--profile`. Setting a named profile as the default in the user config
+changed the selection shown by `profiles` but the instrumented app still
+reported 1080 × 2400 and 13 item names. Changing only the built-in
+`phone.json` in a **private copy** of the pack gave both launch paths the
+same geometry. This workaround depends on the pack layout of that release.
+
+Use the File Manager environment above, with absolute paths for the Android
+CLI and Appium entry point. Allow about 710 MB for the pack copy. In a
+Linux shell, create a fresh test home and keep the original Appium driver
+registry. Do not edit the installed pack.
+
+```sh
+(
+  set -eu
+  export APPIUM_HOME="${APPIUM_HOME:-$HOME/.appium}"
+  packs=".android/cli/packs/1.1.17205650"
+  lab=$(mktemp -d)
+  echo "Test home: $lab"
+  mkdir -p "$lab/$packs"
+  cp -a "$HOME/$packs/apksim" "$lab/pack"
+  ln -s "$lab/pack" "$lab/$packs/apksim"
+  node --input-type=module - "$lab/pack/lib/apksim/config/profiles/phone.json" <<'JS'
+import {readFileSync, writeFileSync, lstatSync} from 'node:fs';
+const path = process.argv[2];
+if (!lstatSync(path).isFile()) throw Error('Expected a regular profile file');
+const phone = JSON.parse(readFileSync(path, 'utf8'));
+writeFileSync(path, JSON.stringify({...phone, width: 720, height: 8000, densityDpi: 160}));
+JS
+  export HOME="$lab"
+  unset APKSIM_PROFILE
+  export APKSIM_APP="$PWD/.lab/files/app.apk" APKSIM_TEST_APP="$PWD/.lab/files-runner.apk"
+  APKSIM_BENCH=files APKSIM_BLOCKS=6 APKSIM_BENCH_TIMEOUT=300 \
+    node bench/run.mjs 0 tall.jsonl socket tuned uia2
+)
+```
+
+Before comparing timings, check `bounds`, `items` and `namesHash` in every
+block. The hash covers the ordered item labels from the XML. Each block also
+checks that the number of labels matches the live XPath result count.

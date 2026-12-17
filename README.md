@@ -302,3 +302,21 @@ The final row measures the first lookup on a changed screen, after a
 
 See the [measurement protocol and samples](bench/README.md#uiautomator2-comparison-after-xpath-result-reuse)
 and the [Compose benchmarks](bench/README.md).
+
+### Tall File Manager screen
+
+At 720 × 8000 and 160 dpi, both backends showed the same 131 item names
+in the same order. The XML contained 700 views on ApkSim and 698 on UA2,
+excluding the hierarchy root. Times below are milliseconds per repeated
+single-element search for `TestFolder002`.
+
+| XPath | ApkSim | UA2 idle 0 | UA2 default |
+| --- | ---: | ---: | ---: |
+| Exact text | 29.37 | 97.06 | 100.76 |
+| AND | 29.05 | 103.18 | 102.62 |
+| contains() | 29.24 | 101.50 | 101.35 |
+| matches() | 29.79 | 105.65 | 106.25 |
+| Position | 30.38 | 101.94 | 104.45 |
+
+This stress test used a modified phone profile in an isolated copy of the
+ApkSim pack. See the [setup and limitations](bench/README.md#tall-screen-comparison).

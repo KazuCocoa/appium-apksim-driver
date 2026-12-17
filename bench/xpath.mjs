@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+
+import {DOMParser} from '@xmldom/xmldom';
 
 const key = 'element-6066-11e4-a52e-4f735466cecf';
 
@@ -11,13 +14,22 @@ export async function compareXPath(cmd, row) {
   const files = process.env.APKSIM_BENCH === 'files';
   if (files) {
     const xml = await cmd('/source');
-    row.nodes = xml.match(/<[^/?!]/g).length - 1;
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const views = Array.from(doc.documentElement.getElementsByTagName('*'));
+    const itemId = 'org.fossify.filemanager:id/item_name';
+    const names = views
+      .filter((v) => v.getAttribute('resource-id') === itemId)
+      .map((v) => v.getAttribute('text'));
+    row.nodes = views.length;
+    row.bounds = views[0].getAttribute('bounds');
+    row.namesHash = createHash('sha256').update(JSON.stringify(names)).digest('hex');
     row.items = (
       await cmd('/elements', {
         using: 'xpath',
-        value: '//*[@resource-id="org.fossify.filemanager:id/item_name"]',
+        value: '//*[@resource-id="' + itemId + '"]',
       })
     ).length;
+    assert.equal(row.items, names.length);
   }
   const cases = files
     ? [
