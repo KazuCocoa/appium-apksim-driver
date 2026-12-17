@@ -447,3 +447,29 @@ This measures repeated queries, with one session per version. It does not
 predict a speedup when changing selectors or navigating between screens.
 The replay script clears the result cache before timing engine evaluation.
 The synthetic test reports repeat, reused DOM and fresh tree separately.
+
+### UiAutomator2 comparison after XPath result reuse
+
+The [phone results](../README.md#xpath-performance-compared-with-uiautomator2)
+use commit a8f8505, Appium 4.1.0, Node 24.15.0 and Android CLI 1.1.17205650
+on WSL 2. Filter [the samples](fossify.jsonl) by label `a8f8505`.
+`socket` is ApkSim, `tuned` is UA2 with idle timeout zero, and `uia2` keeps
+the server's default idle timeout. Use the signed test copies described above.
+
+- File Manager 1.6.5 showed 13 item names on both backends. Each selector
+  returned TestFolder002. We ran six blocks per session and discarded the
+  first. Each reported value is the median of five 20-call means with
+  rotating selector order. The default UA2 session ran separately.
+- Calendar 1.12.2 returned 42 dates, or one date for the positional query.
+  We alternated backend order and discarded the first of four sessions per
+  backend. Each value is the median of three 20-call means. The first lookup
+  after switching months is the median of 18 individual calls per backend.
+  The benchmark checked the date label after each transition.
+
+```sh
+export APKSIM_APP="$PWD/.lab/files/app.apk" APKSIM_TEST_APP="$PWD/.lab/files-runner.apk"
+APKSIM_BENCH=files APKSIM_BLOCKS=6 node bench/run.mjs 0 phone.jsonl socket tuned
+APKSIM_BENCH=files APKSIM_BLOCKS=6 node bench/run.mjs 0 default.jsonl uia2
+export APKSIM_APP="$PWD/.lab/calendar/app.apk" APKSIM_TEST_APP="$PWD/.lab/calendar-runner.apk"
+APKSIM_BENCH=calendar node bench/run.mjs 3 months.jsonl tuned socket
+```

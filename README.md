@@ -273,4 +273,32 @@ Focusable and long-clickable may also be inferred. These approximations can
 differ from Android accessibility semantics. Do not rely on absolute paths,
 drawing order, accessibility metadata or window IDs being identical.
 
-See the [Compose benchmark and results](https://github.com/KazuCocoa/appium-apksim-driver/blob/main/bench/README.md) for the UiAutomator2 comparison.
+## XPath performance compared with UiAutomator2
+
+On a 1080 × 2400 ApkSim phone, repeated searches took 7.3–8.7 ms with
+this driver and 17.6–26.6 ms with UiAutomator2 Server 9.11.1 at
+`waitForIdleTimeout=0`. Each row reports milliseconds per Appium request.
+Lower is faster.
+
+| App and XPath | ApkSim | UA2 idle 0 | UA2 default |
+| --- | ---: | ---: | ---: |
+| File Manager, exact text | 7.77 | 17.61 | 17.67 |
+| File Manager, AND | 7.32 | 18.34 | 18.34 |
+| File Manager, contains() | 7.47 | 17.61 | 17.89 |
+| File Manager, matches() | 7.40 | 19.11 | 19.80 |
+| File Manager, position | 7.40 | 18.35 | 17.82 |
+| Calendar, exact resource ID | 8.57 | 21.14 | — |
+| Calendar, AND | 8.69 | 21.64 | — |
+| Calendar, contains() | 8.07 | 25.16 | — |
+| Calendar, matches() | 8.24 | 26.60 | — |
+| Calendar, position | 8.06 | 22.03 | — |
+| Calendar, first AND lookup after changing month | 14.34 | 24.61 | — |
+
+Both backends ran on ApkSim. A comparison adapter forwarded requests to
+the instrumented UA2 server over localhost. Measurements exclude ADB
+forwarding and session startup. Repeated searches use an unchanged screen.
+The final row measures the first lookup on a changed screen, after a
+700 ms settling interval. A dash means the configuration was not measured.
+
+See the [measurement protocol and samples](bench/README.md#uiautomator2-comparison-after-xpath-result-reuse)
+and the [Compose benchmarks](bench/README.md).
