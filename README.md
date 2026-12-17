@@ -111,6 +111,13 @@ Use terminate and activate on managed sessions. After a crash or closed activity
 call activate to relaunch, then locate elements again. Commands that might have
 changed the app are never automatically replayed.
 
+## Native ID lookup
+
+ApkSim matches IDs exactly. Use the literal Compose test tag (for example,
+`editor`) or the full Android resource ID (for example, `com.example:id/save`).
+For shared tests, set `appium:settings[disableIdLocatorAutocompletion]` to
+`true` only in the UiAutomator2 capabilities. ApkSim needs no extra setting.
+
 ## Native windows
 
 Page source and locators use the focused window by default. Set

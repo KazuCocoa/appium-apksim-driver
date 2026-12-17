@@ -106,3 +106,22 @@ test('web context requires a connected test WebView and restores native locators
   assert.equal(await driver.getCurrentContext(), 'NATIVE_APP');
   assert.throws(() => driver.validateLocatorStrategy('css selector'));
 });
+
+test('native IDs distinguish bare Compose tags from fully qualified resources', async () => {
+  const driver = new ApkSimDriver();
+  const root = {
+    class: 'Frame',
+    children: [
+      {class: 'Button', resourceId: 'send', text: 'tag'},
+      {class: 'Button', resourceId: appPackage + ':id/send', text: 'resource'},
+    ],
+  };
+  driver.command = async () => Buffer.from(JSON.stringify({windows: [{title: appPackage + '/.Main', root}]}));
+  for (const [id, text] of [
+    ['send', 'tag'],
+    [appPackage + ':id/send', 'resource'],
+  ]) {
+    const [element] = Object.values(await driver.findElOrEls('id', id, false));
+    assert.equal(await driver.getText(element), text);
+  }
+});
