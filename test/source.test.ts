@@ -219,3 +219,25 @@ test('always polls the socket and invalidates cached XML and XPath on change', a
   assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
   assert.equal(calls, 8);
 });
+
+for (const [kind, invalid] of [
+  ['control', '\u0001'],
+  ['lone surrogate', '\ud800'],
+  ['noncharacter', '\uffff'],
+]) {
+  test('page source and both XPath paths omit XML-invalid ' + kind, async () => {
+    const {driver, row, find} = fixture();
+    row.text = 'A' + invalid + '𠮷😃';
+    const entry = await find('entry');
+    assert.equal(await driver.getText(entry), row.text);
+    const xml = await driver.getPageSource();
+    assert.ok(xml.includes('text="A𠮷😃"'));
+    for (const query of ['//*[@text="A𠮷😃"]', '//android.widget.TextView[@text="A𠮷😃"]']) {
+      const matches = await driver.findElOrEls('xpath', query, true);
+      assert.deepEqual(
+        matches.map((ref) => Object.values(ref)[0]),
+        [entry],
+      );
+    }
+  });
+}

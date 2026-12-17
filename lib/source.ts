@@ -161,6 +161,10 @@ export function snapshot({display, windows}: {display?: Display; windows: Window
   };
 }
 
+function visibleText(view: View) {
+  return view.password ? '' : (view.text ?? '');
+}
+
 function attributes(item: Root | Item): Record<string, unknown> {
   if (!('view' in item)) {
     const {width, height, rotation} = item.display ?? {};
@@ -178,7 +182,7 @@ function attributes(item: Root | Item): Record<string, unknown> {
     index,
     package: packageName,
     class: cls,
-    text: v.password ? '' : (v.text ?? ''),
+    text: visibleText(v),
     'resource-id': id,
     'content-desc': v.desc ?? '',
     checkable: v.checkable ?? v.checked != null,
@@ -203,10 +207,23 @@ function attributes(item: Root | Item): Record<string, unknown> {
   };
 }
 
+// XML 1.0 excludes some controls and unpaired surrogates. The Unicode flag
+// keeps supplementary characters intact. Raw WebDriver attributes stay unchanged.
+const invalidXml = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u;
+const invalidXmlChars = new RegExp(invalidXml.source, 'gu');
+const xmlEscapes = new RegExp(invalidXml.source + '|[&<>"\\n\\r\\t]', 'gu');
+function xmlValue(value: unknown) {
+  if (typeof value !== 'string') return String(value);
+  return invalidXml.test(value) ? value.replace(invalidXmlChars, '') : value;
+}
+
 // XPath sees literal XML attributes without WebDriver aliases or null strings.
 function xmlAttribute(item: Item, key: string) {
+  // Skip building the full attribute map for frequent exact-match lookups.
+  if (key === 'text') return xmlValue(visibleText(item.view));
+  if (key === 'resource-id') return xmlValue(item.id);
   const attrs = attributes(item);
-  return Object.hasOwn(attrs, key) && attrs[key] != null ? String(attrs[key]) : null;
+  return Object.hasOwn(attrs, key) && attrs[key] != null ? xmlValue(attrs[key]) : null;
 }
 
 export function attribute(item: Item, name: string) {
@@ -234,7 +251,7 @@ const entities: Record<string, string> = {
   '\t': '&#9;',
 };
 function escape(value: unknown) {
-  return typeof value === 'string' ? value.replace(/[&<>"\u0000-\u001f]/g, (c) => entities[c] ?? '') : value;
+  return typeof value === 'string' ? value.replace(xmlEscapes, (c) => entities[c] ?? '') : value;
 }
 
 /** Serialize directly to avoid building and traversing a second tree. */
@@ -254,7 +271,7 @@ function buildDocument(root: Root) {
   function append(item: Root | Item, node: ReturnType<typeof doc.createElement>) {
     const attrs = attributes(item);
     for (const key in attrs) {
-      if (attrs[key] != null) node.setAttribute(key, String(attrs[key]));
+      if (attrs[key] != null) node.setAttribute(key, xmlValue(attrs[key]));
     }
     if ('view' in item) records.set(node, item);
     for (const child of item.children) {

@@ -58,8 +58,7 @@ export async function openBridge() {
       const reply = JSON.parse(await result);
       socket.setTimeout(0);
       if (reply?.stale) throw new errors.StaleElementReferenceError();
-      if (reply?.invalid) throw new errors.InvalidSelectorError(reply.message);
-      if (!reply || reply.message)
+      if (!reply || 'message' in reply)
         throw new errors.JavaScriptError(reply?.message ?? 'WebView evaluation failed');
       return reply.value ?? null;
     },
@@ -88,7 +87,9 @@ export function evaluate(script: string, args: unknown[]) {
   }
   const returned = new Set<string>();
   function wrap(value: unknown): unknown {
+    if (value instanceof NodeList || value instanceof HTMLCollection) return Array.from(value, wrap);
     if (value instanceof Element) {
+      if (!value.isConnected) throw {stale: true};
       const id = ids.get(value) ?? 'web-' + Math.random().toString(36).slice(2);
       nodes.set(id, value);
       ids.set(value, id);
@@ -110,7 +111,6 @@ export function evaluate(script: string, args: unknown[]) {
     return {
       message: String(err),
       stale: !!(err as {stale?: boolean})?.stale,
-      invalid: (err as Error)?.name === 'SyntaxError',
     };
   }
 }
@@ -136,7 +136,12 @@ export async function findWeb(
   parent: Record<string, string> | null,
 ) {
   if (!Object.hasOwn(selectors, strategy)) throw new errors.InvalidSelectorError(strategy);
-  return bridge.run(selectors[strategy], [selector, parent]);
+  try {
+    return await bridge.run(selectors[strategy], [selector, parent]);
+  } catch (err) {
+    if (err instanceof errors.JavaScriptError) throw new errors.InvalidSelectorError(err.message);
+    throw err;
+  }
 }
 
 export const webCommands = {

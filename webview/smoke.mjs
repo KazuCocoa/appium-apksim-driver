@@ -14,7 +14,7 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
     signal: AbortSignal.timeout(60000),
   });
   const {value} = await response.json();
-  assert(response.ok, value?.message);
+  if (!response.ok) throw Object.assign(new Error(value.message), {code: value.error});
   return value;
 }
 
@@ -49,6 +49,22 @@ try {
   await cmd('/context', {name: web});
   await cmd('/timeouts', {implicit: 5000});
   const field = await find('css selector', '#field');
+  const execute = (script) => cmd('/execute/sync', {script, args: []});
+  for (const script of [
+    'return document.querySelectorAll("#field")',
+    'return document.getElementsByTagName("input")',
+  ]) {
+    assert.deepEqual(await execute(script), [field]);
+  }
+  await assert.rejects(execute('return ('), {code: 'javascript error'});
+  await assert.rejects(execute('return document.createElement("div")'), {code: 'stale element reference'});
+  for (const [using, value] of [
+    ['xpath', 'count(//input)'],
+    ['xpath', '//['],
+    ['css selector', '['],
+  ]) {
+    await assert.rejects(find(using, value), {code: 'invalid selector'});
+  }
   assert.equal(await cmd('/title'), 'Demo');
   assert.equal(await cmd('/url'), 'https://example.test/');
   assert.match(await cmd('/source'), /<button/);
