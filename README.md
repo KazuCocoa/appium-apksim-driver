@@ -16,21 +16,7 @@ Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 Use the same Linux user and HOME for the Android CLI and Appium. Use trusted APKs
 because apksim executes app code on the host. Bind Appium to loopback.
 
-This checkout depends on `startApp()` from [appium-android PR #254](https://github.com/appium/appium-android/pull/254).
-Until it ships on npm, build the same revision as CI from the driver root.
-
-```sh
-git init .lab/appium-android
-git -C .lab/appium-android fetch --depth=1 https://github.com/appium/appium-android.git 8e5f99df666f72f44f5db4eb9491cde799aca1c3
-git -C .lab/appium-android checkout --detach FETCH_HEAD
-(
-  cd .lab/appium-android
-  npm ci --ignore-scripts -w @appium/apksim --include-workspace-root
-  npm run build -w @appium/apksim
-)
-```
-
-With Appium 4 available on PATH:
+With Appium 4 available on PATH, install the driver and its npm dependencies:
 
 ```sh
 npm ci

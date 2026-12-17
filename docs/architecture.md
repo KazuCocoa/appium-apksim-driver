@@ -9,8 +9,9 @@ UiAutomator2 Server.
 flowchart TD
     Client[WebDriver client] -->|HTTP| Server[Appium 4]
     Server --> Driver[ApkSim Driver]
-    Driver -->|Managed sessions| Wrapper["@appium/apksim"]
+    Driver -->|Package management| Wrapper["@appium/apksim"]
     Wrapper --> CLI[Android CLI]
+    Driver -->|App and runner processes| CLI
     CLI -->|Launch| Sim[ApkSim app process]
     Driver <-->|Native commands and replies| Socket[control.sock]
     Socket <--> Sim
@@ -39,14 +40,17 @@ instance to each parallel session. See [server setup](../README.md#managed-sessi
 ## Launch and shutdown
 
 In a [managed session](../lib/launch.ts), the driver uses `@appium/apksim`
-to install or list packages and launch a local APK or installed package.
+from npm for CLI checks, installation and package queries. The
+[local launcher](../lib/launcher.ts) starts the APK, installed package or
+WebView runner and owns its process group. Version 1.1.0 of the npm package
+lacks app launch and per-process environment overrides.
 The driver waits for a window with a root view and checks the requested
 activity. For a graceful stop it sends `quit` over the control socket before
 using the process handle for cleanup. Restarting the app starts another process.
 An attached session connects to an existing control socket and leaves process
 ownership to the caller.
 
-The wrapper passes arguments as an array. Supply raw paths to the API without
+The launcher passes arguments as an array. Supply raw paths to the API without
 surrounding shell quotes. Installation and startup were verified on WSL 2 with
 a filename containing spaces, both quote characters, `$HOME`, `&` and `;`.
 When typing a command in a shell, follow that shell's quoting rules.
@@ -113,6 +117,6 @@ before asserting a result.
 [The WebView bridge](../lib/webview.ts) uses a separate authenticated local
 socket to execute JavaScript through a Java helper. A test app can include
 the helper, or a signed instrumentation runner can provide it through
-`startInstrumentation()`. The runner-only mode has no native control socket.
+`am instrument`. The runner-only mode has no native control socket.
 
 See [WebView setup](../README.md#experimental-webview-support) for helper and signing requirements.

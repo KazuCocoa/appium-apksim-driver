@@ -14,18 +14,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Check out startApp from appium-android PR 254
-        uses: actions/checkout@v7
-        with:
-          repository: appium/appium-android
-          ref: 8e5f99df666f72f44f5db4eb9491cde799aca1c3
-          path: .lab/appium-android
-          persist-credentials: false
-      - name: Build @appium/apksim
-        working-directory: .lab/appium-android
-        run: |
-          npm ci --ignore-scripts -w @appium/apksim --include-workspace-root
-          npm run build -w @appium/apksim
       - run: npm ci
       - run: npm test
       - uses: actions/setup-java@v6
@@ -35,6 +23,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.9.1'
+      - uses: android-actions/setup-android@v4
       - name: Build Compose fixture
         run: |
           sdkmanager "platforms;android-37" "build-tools;36.0.0"

@@ -2,8 +2,9 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {ApkSim, type StartAppOptions} from '@appium/apksim';
+import {ApkSim} from '@appium/apksim';
 
+import {startApp, type StartAppOptions} from './launcher.js';
 import {request, socketPath} from './socket.js';
 
 export interface LaunchOptions {
@@ -37,6 +38,8 @@ export function appOptions({
   if (apksimProfile != null && !profiles.includes(apksimProfile)) throw Error('Unsupported apksim profile');
   socketPath(apksimInstance);
   if (appPackage && !/^\w+(?:\.\w+)*$/.test(appPackage)) throw Error('Invalid appPackage');
+  if (appActivity != null && !/^\.?[\w$]+(?:\.[\w$]+)*$/.test(appActivity))
+    throw Error('Invalid appActivity');
   if (app && (!isAbsolute(app) || !app.endsWith('.apk'))) throw Error('Expected an absolute local .apk path');
   if (!app && !appPackage) throw Error('Expected app or appPackage');
   return {...(app ? {app} : {appPackage: appPackage!}), appActivity, profile: apksimProfile};
@@ -101,7 +104,7 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
     }
     const sim = await createSim(opts.apksimInstance);
     const isInstalled = async (appId: string) => (await sim.listPackages()).includes(appId);
-    const open = (options: StartAppOptions) => start(sim, path, {...options, env}, connected);
+    const open = (options: StartAppOptions) => start(sim.instance, path, {...options, env}, connected);
     let stop: (() => Promise<void>) | undefined;
     if (opts.autoLaunch === false) {
       if (!opts.appPackage) throw Error('autoLaunch=false requires appPackage');
@@ -150,22 +153,11 @@ async function ensureStopped(path: string) {
   }
 }
 
-async function start(sim: ApkSim, path: string, options: StartAppOptions, connected?: () => boolean) {
+async function start(instance: string, path: string, options: StartAppOptions, connected?: () => boolean) {
   await ensureStopped(path);
-  let tail = '';
-  const onStderrLine = (line: string) => {
-    tail = (tail + line + '\n').slice(-1000);
-  };
-  const run = connected
-    ? await sim.startInstrumentation({
-        component: 'io.appium.apksim.test/io.appium.apksim.WebViewRunner',
-        extras: {appPackage: options.appPackage!},
-        env: options.env,
-        onStderrLine,
-      })
-    : await sim.startApp({...options, onStderrLine});
+  const run = await startApp(instance, options, !!connected);
   const stop = async (graceful = false) => {
-    if (graceful && run.process.isRunning) {
+    if (graceful && run.isRunning) {
       await request(path, 'quit', 1500).catch(() => {});
       await Promise.race([run.exited, wait(1500, null, {ref: false})]);
     }
@@ -174,7 +166,7 @@ async function start(sim: ApkSim, path: string, options: StartAppOptions, connec
   try {
     const deadline = performance.now() + 45000;
     while (performance.now() < deadline) {
-      if (!run.process.isRunning) break;
+      if (!run.isRunning) break;
       if (connected) {
         if (connected()) return () => stop();
         await wait(50);
@@ -185,7 +177,7 @@ async function start(sim: ApkSim, path: string, options: StartAppOptions, connec
         return () => stop(true);
       await wait(40);
     }
-    throw Error('Launch failed: ' + tail);
+    throw Error('Launch failed: ' + run.diagnostic);
   } catch (err) {
     await stop();
     throw err;
