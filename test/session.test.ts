@@ -235,3 +235,55 @@ test('keeps WebView credentials out of the instrumentation arguments', () => {
     'io.appium.apksim.test/io.appium.apksim.WebViewRunner',
   ]);
 });
+
+test('keeps references distinct when multiple windows share a title', async () => {
+  const driver = new ApkSimDriver();
+  const windows = ['front', 'behind'].map((text, id) => ({
+    id,
+    title: appPackage + '/.Main',
+    focused: id === 0,
+    root: {class: 'EditText', text, focused: true},
+  }));
+  driver.command = async () => Buffer.from(JSON.stringify({windows}));
+  await driver.updateSettings({enableMultiWindows: true});
+  const elements = await driver.findElOrEls('class name', 'EditText', true);
+  assert.equal(elements.length, 2);
+  assert.notDeepEqual(elements[0], elements[1]);
+  const active = Object.values(await driver.active())[0];
+  assert.equal(await driver.getText(active), 'front');
+  windows.reverse();
+  assert.equal(await driver.getText(active), 'front');
+});
+
+test('a replacement Compose tag invalidates the previous element at that path', async () => {
+  const driver = new ApkSimDriver();
+  const root = {class: 'Button', testTag: 'save'};
+  driver.command = async () => Buffer.from(JSON.stringify({windows: [{root}]}));
+  const [id] = Object.values(await driver.findElOrEls('id', 'save', false));
+  root.testTag = 'delete';
+  await assert.rejects(driver.getText(id), {name: 'StaleElementReferenceError'});
+});
+
+test('large result sets keep both new references and existing IDs usable', async () => {
+  const driver = new ApkSimDriver();
+  const children = Array.from({length: 1001}, (_, i) => ({class: 'Text', id: String(i), text: String(i)}));
+  const dump = Buffer.from(JSON.stringify({windows: [{root: {class: 'List', children}}]}));
+  driver.command = async () => dump;
+  const existing = await driver.findElOrEls('id', '1000', false);
+  await driver.findElOrEls('class name', 'List', false);
+  const refs = await driver.findElOrEls('class name', 'Text', true);
+  assert.equal(refs.length, children.length);
+  assert.deepEqual(refs.at(-1), existing);
+  for (const i of [0, 500, 1000]) assert.equal(await driver.getText(Object.values(refs[i])[0]), String(i));
+  assert.equal(driver.refs.size, children.length);
+  assert.equal(driver.idsByPath.size, children.length);
+});
+
+test('an unrelated window cannot invalidate a uniquely named window without an ID', async () => {
+  const driver = new ApkSimDriver();
+  const windows = [{name: 'editor', focused: true, root: {class: 'EditText', text: 'current'}}];
+  driver.command = async () => Buffer.from(JSON.stringify({windows}));
+  const [id] = Object.values(await driver.findElOrEls('class name', 'EditText', false));
+  windows.push({name: 'overlay', focused: false, root: {class: 'Text', text: 'background'}});
+  assert.equal(await driver.getText(id), 'current');
+});

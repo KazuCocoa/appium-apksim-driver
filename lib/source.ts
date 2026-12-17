@@ -14,6 +14,7 @@ export interface View {
   [field: string]: unknown;
 }
 interface WindowDump {
+  id?: number | string;
   name?: string;
   title?: string;
   packageName?: string;
@@ -133,16 +134,24 @@ export function snapshot({display, windows}: {display?: Display; windows: Window
   const screen = display && [0, 0, display.width, display.height];
   const active = windows.findLast((w) => w.focused || w.hasWindowFocus) ?? windows.at(-1);
   const [packageName, activity] = (active?.title ?? active?.name ?? '').split('/');
+  let activePath = '';
+  const occurrences = new Map<string, number>();
   for (const window of windows.toReversed()) {
-    if (!multi && window !== active) continue;
     const title = window.title ?? window.name ?? '';
     const pkg = window.packageName ?? (title.includes('/') ? title.split('/')[0] : '');
-    visit(window.root, root, window.name ?? title, pkg, screen, all);
+    // Window titles can repeat (e.g. a dialog over its activity).
+    const windowKey = JSON.stringify([window.id, window.name ?? title, pkg]);
+    const occurrence = occurrences.get(windowKey) ?? 0;
+    occurrences.set(windowKey, occurrence + 1);
+    if (!multi && window !== active) continue;
+    const path = windowKey + ':' + occurrence;
+    if (window === active) activePath = path;
+    visit(window.root, root, path, pkg, screen, all);
   }
   return {
     root,
     all,
-    activePath: active?.name ?? active?.title,
+    activePath,
     packageName: active?.packageName ?? packageName,
     activity,
   };

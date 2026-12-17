@@ -72,25 +72,40 @@ export function evaluate(script: string, args: unknown[]) {
   const {nodes, ids} = ((
     document as Document & {__apksimNodes?: {nodes: Map<string, Element>; ids: WeakMap<Element, string>}}
   ).__apksimNodes ??= {nodes: new Map(), ids: new WeakMap()});
-  function unwrap(arg: unknown) {
-    if (!arg || typeof arg !== 'object' || !(key in arg) || typeof arg[key] !== 'string') return arg;
+  function mapChildren(value: unknown, convert: (entry: unknown) => unknown): unknown {
+    if (Array.isArray(value)) return value.map(convert);
+    if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, convert(v)]));
+    }
+    return value;
+  }
+  function unwrap(arg: unknown): unknown {
+    if (!arg || typeof arg !== 'object' || !(key in arg) || typeof arg[key] !== 'string')
+      return mapChildren(arg, unwrap);
     const element = nodes.get(arg[key]);
     if (!element?.isConnected) throw {stale: true};
     return element;
   }
+  const returned = new Set<string>();
   function wrap(value: unknown): unknown {
     if (value instanceof Element) {
-      if (nodes.has(ids.get(value)!)) return {[key]: ids.get(value)};
-      const id = 'web-' + Math.random().toString(36).slice(2);
-      if (nodes.size >= 1000) nodes.delete(nodes.keys().next().value!);
+      const id = ids.get(value) ?? 'web-' + Math.random().toString(36).slice(2);
       nodes.set(id, value);
       ids.set(value, id);
+      returned.add(id);
       return {[key]: id};
     }
-    return Array.isArray(value) ? value.map(wrap) : value;
+    return mapChildren(value, wrap);
   }
   try {
-    return {value: wrap(Function(script).apply(window, args.map(unwrap)))};
+    const value = wrap(Function(script).apply(window, args.map(unwrap)));
+    if (returned.size && nodes.size > 1000) {
+      for (const id of nodes.keys()) {
+        if (nodes.size <= Math.max(1000, returned.size)) break;
+        if (!returned.has(id)) nodes.delete(id);
+      }
+    }
+    return {value};
   } catch (err) {
     return {
       message: String(err),

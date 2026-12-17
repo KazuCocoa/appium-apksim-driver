@@ -64,6 +64,24 @@ try {
   assert.equal(await cmd(submit + '/text'), 'Appium 日本語');
   await cmd(editor + '/clear', {});
   assert.equal(await cmd('/execute/sync', {script: 'return arguments[0].value', args: [field]}), '');
+  assert.deepEqual(
+    await cmd('/execute/sync', {
+      script:
+        'return {tag: arguments[0].fields[0].localName, nodes: [arguments[0].fields[0], document.querySelector("#go")]}',
+      args: [{fields: [field]}],
+    }),
+    {tag: 'input', nodes: [field, button]},
+  );
+  const batch = await cmd('/execute/sync', {
+    script:
+      'return Array.from({length: 1001}, () => document.body.appendChild(document.createElement("span")))',
+    args: [],
+  });
+  assert.equal(batch.length, 1001);
+  assert.equal(
+    await cmd('/execute/sync', {script: 'return arguments[0].localName', args: [batch[0]]}),
+    'span',
+  );
   if (!runner) {
     await cmd('/context', {name: 'NATIVE_APP'});
     assert.match(await cmd('/source'), /android.webkit.WebView/);

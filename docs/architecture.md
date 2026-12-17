@@ -106,7 +106,7 @@ byte-identical snapshot can reuse the parsed tree, XML and XPath document.
 ID and class lookups scan the tree directly. General XPath expressions use
 `fontoxpath`. Only the last eligible document-wide query can reuse its result.
 
-The driver keeps up to 1,000 native element references. References include a
+The driver caches 1,000 native element references and expands the cache for larger result sets. References include a
 window and view path plus identity attributes. Recycled rows with identical
 attributes can be ambiguous. Find elements again after scrolling or restarting.
 A successful tap confirms command delivery. Wait for a visible app change

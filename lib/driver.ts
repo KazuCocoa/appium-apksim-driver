@@ -33,7 +33,7 @@ const nativeStrategies = ['id', 'class name', 'accessibility id', 'xpath'];
 const key = 'element-6066-11e4-a52e-4f735466cecf';
 type ElementRef = Record<typeof key, string>;
 function identity({view, inList}: Item) {
-  const values = [view.class, view.resourceId, view.id, view.virtualId, view.desc];
+  const values = [view.class, view.resourceId, view.id, view.testTag, view.virtualId, view.desc];
   if (inList && view.class !== 'android.widget.EditText') values.push(view.text);
   return JSON.stringify(values);
 }
@@ -237,30 +237,49 @@ export class ApkSimDriver extends DeviceDriver {
       if (!many && !nodes.length) throw new errors.NoSuchElementError();
       return many ? nodes : nodes[0];
     }
-    return many ? nodes.map((node: Item) => this.reference(node)) : this.reference(nodes[0]);
+    return many ? this.references(nodes) : this.reference(nodes[0]);
   }
 
-  reference(node?: Item) {
+  private reference(node?: Item) {
     if (!node) throw new errors.NoSuchElementError();
-    const signature = identity(node);
-    const previous = this.idsByPath.get(node.path);
-    if (previous && this.refs.get(previous)?.identity === signature) return {[key]: previous};
-    if (previous) this.refs.delete(previous);
-    if (this.refs.size >= 1000) {
-      const [oldId, oldRef] = this.refs.entries().next().value!;
-      this.idsByPath.delete(oldRef.path);
-      this.refs.delete(oldId);
+    return this.references([node])[0];
+  }
+
+  private references(nodes: Item[]) {
+    const results = nodes.map((node) => {
+      const signature = identity(node);
+      const previous = this.idsByPath.get(node.path);
+      if (previous && this.refs.get(previous)?.identity === signature) return {[key]: previous};
+      if (previous) this.refs.delete(previous);
+      const id = String(++this.nextId);
+      this.idsByPath.set(node.path, id);
+      this.refs.set(id, {path: node.path, identity: signature});
+      return {[key]: id};
+    });
+
+    // An existing ID might occur late in the response. Evict only after collecting all IDs.
+    if (this.refs.size > 1000) {
+      const keep = new Set(results.map((ref) => ref[key]));
+      for (const [id, ref] of this.refs) {
+        if (this.refs.size <= Math.max(1000, keep.size)) break;
+        if (keep.has(id)) continue;
+        this.idsByPath.delete(ref.path);
+        this.refs.delete(id);
+      }
     }
-    const id = String(++this.nextId);
-    this.idsByPath.set(node.path, id);
-    this.refs.set(id, {path: node.path, identity: signature});
-    return {[key]: id};
+    return results;
   }
 
   async active(): Promise<ElementRef> {
     if (this.context !== 'NATIVE_APP') return this.execute('return document.activeElement');
+    const tree = await this.tree();
     return this.reference(
-      (await this.tree()).all.find((item) => item.view.focused && item.view.hasWindowFocus !== false),
+      tree.all.find(
+        (item) =>
+          item.view.focused &&
+          item.view.hasWindowFocus !== false &&
+          (item.path === tree.activePath || item.path.startsWith(tree.activePath + '.')),
+      ),
     );
   }
 

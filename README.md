@@ -333,7 +333,7 @@ For example, send this payload to `POST /session/{sessionId}/actions`.
 
 Use explicit waits for changes to the app. The source is a subset of Android view
 attributes. Element references use window and view paths plus identity attributes
-and a 1,000-entry cache. Find elements again after list recycling or layout changes.
+and a cache of 1,000 references or enough for the latest batch, whichever is larger. Find elements again after list recycling or layout changes.
 Multi-touch is unsupported. WebView modes are described above.
 Native Windows and macOS were not tested as driver hosts.
 
