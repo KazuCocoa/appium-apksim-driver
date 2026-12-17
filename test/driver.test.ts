@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {ApkSimDriver, parseTouch} from '../lib/driver.mjs';
-import {decode, request, socketPath} from '../lib/socket.mjs';
-import {snapshot} from '../lib/source.mjs';
+import {type Source, ApkSimDriver, parseTouch} from '../lib/driver.js';
+import {decode, request, socketPath} from '../lib/socket.js';
+import {snapshot, type View} from '../lib/source.js';
 
 test('decodes lengths in bytes, preserving binary output', () => {
   const body = Buffer.from([10, 0, 255]);
@@ -20,7 +20,13 @@ test('rejects invalid instances and multiline commands', async () => {
 
 function fixture() {
   const driver = new ApkSimDriver();
-  const view = {class: 'android.widget.Button', desc: 'counter', text: 'A & B', id: 'count', shown: true};
+  const view: View = {
+    class: 'android.widget.Button',
+    desc: 'counter',
+    text: 'A & B',
+    id: 'count',
+    shown: true,
+  };
   driver.tree = async () => snapshot({windows: [{name: 'app', root: view}]});
   return {view, driver};
 }
@@ -50,7 +56,7 @@ test('excludes hidden views and masks passwords', async () => {
   assert.deepEqual(await driver.findElOrEls('class name', view.class, true), []);
 });
 
-const swipe = {
+const swipe: Source = {
   type: 'pointer',
   parameters: {pointerType: 'touch'},
   actions: [
@@ -62,25 +68,31 @@ const swipe = {
 };
 test('translates a complete swipe', async () => {
   const driver = new ApkSimDriver();
-  driver.command = async (cmd) => assert.equal(cmd, 'input swipe 20 800 20 200 450');
+  driver.command = async (cmd) => {
+    assert.equal(cmd, 'input swipe 20 800 20 200 450');
+    return Buffer.alloc(0);
+  };
   await driver.performActions([swipe]);
 });
 test('reports the display rectangle for MCP', async () => {
   const driver = new ApkSimDriver();
   driver.command = async (cmd) => {
     assert.equal(cmd, 'display');
-    return '{"width":1080,"height":2400}';
+    return Buffer.from('{"width":1080,"height":2400}');
   };
   assert.deepEqual(await driver.getWindowRect(), {x: 0, y: 0, width: 1080, height: 2400});
 });
-const paused = (duration) => [{...swipe, actions: swipe.actions.toSpliced(2, 0, {type: 'pause', duration})}];
+const paused = (duration: number) => [
+  {...swipe, actions: swipe.actions.toSpliced(2, 0, {type: 'pause', duration})},
+];
 test('honors the pause used by MCP scroll and cancels interrupted touches', async () => {
   assert.equal(parseTouch(paused(250)).hold, 250);
   const driver = new ApkSimDriver();
-  const calls = [];
+  const calls: string[] = [];
   driver.command = async (cmd) => {
     calls.push(cmd);
     if (cmd.startsWith('input move')) throw Error('interrupted');
+    return Buffer.alloc(0);
   };
   await assert.rejects(driver.performActions(paused(1)), /interrupted/);
   assert.equal(calls[0], 'input down 20 800');
@@ -101,10 +113,10 @@ for (const [label, actions] of Object.entries({
 test('accepts focused Compose editors before first IME commit and quotes the payload', async () => {
   const {driver, view} = fixture();
   Object.assign(view, {enabled: true, focused: true, class: 'android.widget.EditText'});
-  const calls = [];
+  const calls: string[] = [];
   driver.command = async (cmd) => {
     calls.push(cmd);
-    return JSON.stringify({connection: 'none', lastStartInput: 'connection=true'});
+    return Buffer.from(JSON.stringify({connection: 'none', lastStartInput: 'connection=true'}));
   };
   const [id] = Object.values(await driver.findElOrEls('id', 'count', false));
   const text = '日本語 "Hello"\n';
@@ -114,9 +126,12 @@ test('accepts focused Compose editors before first IME commit and quotes the pay
 
 test('clear deletes around the current cursor, including UTF-16 pairs', async () => {
   const {driver} = fixture();
-  const calls = [];
-  driver.focusEditor = async () => ({text: '日🗼'});
-  driver.command = async (line) => calls.push(line);
+  const calls: string[] = [];
+  driver.focusEditor = async () => ({class: 'android.widget.EditText', text: '日🗼'});
+  driver.command = async (line) => {
+    calls.push(line);
+    return Buffer.alloc(0);
+  };
   await driver.clear('1');
   assert.deepEqual(calls, ['input delete 3 3']);
 });
@@ -133,7 +148,10 @@ test('reads current Compose bounds before tapping', async () => {
   const [id] = Object.values(await driver.findElOrEls('id', 'count', false));
   view.bounds = [10, 12, 40, 34];
   assert.deepEqual(await driver.getElementRect(id), {x: 10, y: 12, width: 30, height: 22});
-  driver.command = async (line) => assert.equal(line, 'input tap 25 23');
+  driver.command = async (line) => {
+    assert.equal(line, 'input tap 25 23');
+    return Buffer.alloc(0);
+  };
   await driver.click(id);
   view.virtualId = 6;
   await assert.rejects(driver.click(id), {name: 'StaleElementReferenceError'});
@@ -152,16 +170,22 @@ test('requires a local simulator instance name', async () => {
 
 test('sends a viewport tap with no drag', async () => {
   const driver = new ApkSimDriver();
-  const calls = [];
-  driver.command = async (line) => calls.push(line);
+  const calls: string[] = [];
+  driver.command = async (line) => {
+    calls.push(line);
+    return Buffer.alloc(0);
+  };
   await driver.performActions([{...swipe, actions: swipe.actions.toSpliced(2, 1)}]);
   assert.deepEqual(calls, ['input tap 20 800']);
 });
 test('validates paired key actions before sending text', async () => {
   const driver = new ApkSimDriver();
-  const calls = [];
-  driver.command = async (line) => calls.push(line);
-  const keys = (values) => [
+  const calls: string[] = [];
+  driver.command = async (line) => {
+    calls.push(line);
+    return Buffer.alloc(0);
+  };
+  const keys = (values: string[]) => [
     {
       type: 'key',
       actions: values.flatMap((value) => [

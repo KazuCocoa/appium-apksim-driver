@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "target": "ES2023",
+    "types": ["node"],
+    "strict": true,
+    "outDir": "build",
+    "rootDir": ".",
+    "declaration": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true
+  },
+  "include": ["lib/**/*.ts", "test/**/*.ts"]
+}

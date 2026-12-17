@@ -4,11 +4,117 @@ Run the same WebDriver commands through Appium CLI with three configurations.
 
 - `socket` uses the installed ApkSim driver and a normal APK launch.
 - `uia2` uses the Comparison adapter and UiAutomator2 Server 9.11.1 under
-  instrumentation. The adapter forwards commands with Appium JWProxy over
+  instrumentation. The adapter forwards commands with Appium WebDriverProxy over
   localhost to port 6790. This isolates UI operations from ADB forwarding and
   the official UiAutomator2 driver's session bootstrap.
 - `tuned` uses the same runner with `waitForIdleTimeout` set to 0 and read back.
-  Both runner modes disable ID autocompletion so that bare Compose tags work.
+  The Compose flow disables ID autocompletion for bare tags on both runner modes.
+
+## Appium 4 clients
+
+Appium 4.1.0, Node 24.15.0, Ruby 3.3.6, appium_lib_core 14.5.1,
+Selenium Ruby 4.55.0 and Android CLI 1.1.17205650 on WSL 2 Ubuntu 24.04.
+Each number is the median of three round means in milliseconds per command.
+A separate initial round and one call per operation per round are excluded.
+Each measured mean uses 20 sequential calls on the same Compose screen.
+The Ruby client and Node fetch ran in separate batches. These short samples
+include HTTP and Appium overhead and do not isolate language performance.
+Some sessions overlapped with other test work. The client runs use accessibility
+ID and class XPath and do not depend on ID autocompletion.
+
+| Client | Backend | Source | Accessibility ID | XPath | Text |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ruby | socket | 3.78 | 3.90 | 3.24 | 2.81 |
+| Ruby | uia2 | 11.87 | 5.69 | 11.31 | 3.27 |
+| Ruby | tuned | 12.04 | 5.53 | 11.27 | 3.34 |
+| Node.js | socket | 4.96 | 5.00 | 4.92 | 3.43 |
+| Node.js | uia2 | 12.08 | 5.86 | 12.28 | 4.52 |
+| Node.js | tuned | 11.51 | 5.48 | 11.69 | 3.32 |
+
+Use the fixture, driver registration and environment variables below first.
+
+```sh
+gem install appium_lib_core -v 14.5.1 --no-document
+APKSIM_BENCH=ruby node bench/run.mjs 3 ruby.jsonl
+APKSIM_BENCH=node node bench/run.mjs 3 node.jsonl
+node bench/client-report.mjs ruby.jsonl node.jsonl
+```
+
+[Raw Ruby samples](ruby-v4.jsonl) and [Node samples](node-v4.jsonl).
+The comparison uses a proxy to UiAutomator2 Server on the same simulator.
+It excludes Android Emulator startup, ADB and the full UiAutomator2 driver.
+
+### XPath and UI hierarchy size
+
+[Selector samples](xpath-v4.jsonl) from a separate Appium 4 Node.js run on
+the unchanged Compose screen. All five selectors target the same row.
+We checked the text before timing each selector and rotated the order each
+round. Each cell is the median of three 20-request means in ms, excluding
+the warm-up round. No screenshots, input or startup are in these timings.
+
+| Selector | ApkSim | UiAutomator2 idle 0 |
+| --- | ---: | ---: |
+| ID | 3.21 | 6.49 |
+| Exact resource-id XPath | 2.80 | 11.24 |
+| Class and two predicates joined by AND | 4.22 | 13.01 |
+| contains() | 4.00 | 11.46 |
+| matches() | 4.01 | 11.07 |
+
+The driver checks the simulator on each lookup. It can reuse the parsed
+tree when the dump is identical. An exact attribute XPath can skip the DOM.
+The small difference between ID and exact XPath is within the spread of these
+samples. Prefer IDs when available.
+
+A separate [synthetic test](tree-cost.mjs) measured only ApkSim's selector
+evaluation on Windows with Node 24.24.0. It excludes transport and snapshot
+creation. It uses 20 samples after five warm-ups. On 500 sibling TextViews
+with a reused tree, median lookup times were 0.013 ms for ID, 0.065 ms for
+exact XPath, 47.7 ms for compound XPath and 54.8 ms for matches(). With a
+new tree the latter two took 49.3 and 54.7 ms. Large hierarchies need
+separate measurements. These figures do not compare the two drivers.
+
+```sh
+APKSIM_BENCH=xpath node bench/run.mjs 3 xpath.jsonl socket tuned
+node bench/tree-cost.mjs
+```
+
+### Concurrent Compose sessions
+
+The [1, 2 and 4 session smoke run](scale-v4.jsonl) completed one warm-up and
+one measured batch at each width. A [separate 4-session run](scale4-more.jsonl)
+used one warm-up and three measured batches. Medians for that second run follow.
+Startup includes the app or instrumentation launch. PSS is the total for Appium
+and simulator process groups before lookups. Each session performs 100 lookups
+per locator. Throughput is aggregate across all four sessions.
+
+| Backend | All ready (s) | PSS (MiB) | ID/s | XPath/s |
+| --- | ---: | ---: | ---: | ---: |
+| socket | 1.96 | 1474 | 791 | 995 |
+| tuned | 3.96 | 1956 | 550 | 295 |
+
+```sh
+node bench/profile.mjs out.jsonl 4 4 socket,tuned
+node bench/profile-report.mjs out.jsonl
+```
+
+### Driver regression check
+
+We ran the driver from 721f29a with its Appium imports adapted to the Appium 4
+ES modules, then alternated baseline and new requests on a single Compose
+screen. [The first run](pair-v4.jsonl) showed 7.2% higher source latency
+with six faster rounds out of twelve. After element ID reuse was added,
+[the second run](pair-final.jsonl) gave the following medians. These samples
+measure warm lookups, not changes in Appium server start time. Differences
+between runs can be larger than small changes in the medians.
+
+| 100 requests | Baseline (ms) | Final (ms) | Change |
+| --- | ---: | ---: | ---: |
+| Source | 159.73 | 157.56 | -1.4% |
+| ID | 178.69 | 167.46 | -6.3% |
+| Accessibility ID | 191.94 | 172.84 | -9.9% |
+| XPath | 183.89 | 171.64 | -6.7% |
+| Compound XPath | 206.97 | 182.10 | -12.0% |
+| Text | 159.38 | 151.28 | -5.1% |
 
 ## Fixture
 
@@ -29,7 +135,7 @@ the server. Use the resulting APKs only in a dedicated test instance.
 
 ## Run
 
-For independent Linux setup, run `npm ci` in the driver directory, then
+For independent Linux setup, run `npm ci && npm run build` in the driver directory, then
 register both the driver directory and its `bench` subdirectory with
 `appium driver install --source=local` in an isolated APPIUM_HOME.
 Run from the driver directory with the same user and environment.
@@ -149,14 +255,11 @@ driver's client-side implicit wait.
 
 ### Paired measurements
 
-For a comparison against the pre-change driver, extract the old lib directory
-under this checkout so both versions use the same Node dependencies. The
-baseline must be trusted. The driver modules run directly on the host.
+Use a trusted, compiled Appium 4 driver for the baseline. The original
+measurements below were collected on Appium 3 with the legacy driver.
 
 ```sh
-mkdir -p .lab/baseline
-git archive 977d99c lib | tar -x -C .lab/baseline
-node bench/paired.mjs .lab/baseline/lib/driver.mjs paired.jsonl
+node bench/paired.mjs /absolute/path/to/previous/build/lib/driver.js paired.jsonl
 node bench/paired-report.mjs paired.jsonl
 ```
 

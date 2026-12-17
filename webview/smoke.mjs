@@ -4,7 +4,8 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 const url = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
 const key = 'element-6066-11e4-a52e-4f735466cecf';
-assert(process.argv[2], 'Pass the test APK path');
+const runner = process.env.APKSIM_WEB_RUNNER;
+assert(runner || process.argv[2], 'Pass the test APK path');
 async function call(path, body, method = body ? 'POST' : 'GET') {
   const response = await fetch(url + path, {
     method,
@@ -22,9 +23,16 @@ const {sessionId} = await call('/session', {
     alwaysMatch: {
       platformName: 'Android',
       'appium:automationName': 'ApkSim',
-      'appium:apksimInstance': 'web-' + Date.now().toString(36),
-      'appium:app': resolve(process.argv[2]),
-      'appium:apksimWebView': true,
+      'appium:apksimInstance': runner || 'web-' + Date.now().toString(36),
+      ...(runner
+        ? {
+            'appium:appPackage': 'dev.example.simcheck',
+            'appium:apksimWebViewRunner': true,
+          }
+        : {
+            'appium:app': resolve(process.argv[2]),
+            'appium:apksimWebView': true,
+          }),
     },
     firstMatch: [{}],
   },
@@ -56,8 +64,10 @@ try {
   assert.equal(await cmd(submit + '/text'), 'Appium 日本語');
   await cmd(editor + '/clear', {});
   assert.equal(await cmd('/execute/sync', {script: 'return arguments[0].value', args: [field]}), '');
-  await cmd('/context', {name: 'NATIVE_APP'});
-  assert.match(await cmd('/source'), /android.webkit.WebView/);
+  if (!runner) {
+    await cmd('/context', {name: 'NATIVE_APP'});
+    assert.match(await cmd('/source'), /android.webkit.WebView/);
+  }
   console.log('PASS', web);
 } finally {
   await call('/session/' + sessionId, undefined, 'DELETE');

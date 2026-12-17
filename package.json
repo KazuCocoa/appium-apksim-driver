@@ -4,26 +4,38 @@
   "description": "Appium driver for running Android CLI apksim instances",
   "repository": "github:KazuCocoa/appium-apksim-driver",
   "files": [
-    "lib",
-    "webview/ApkSimWebView.java"
+    "build/lib",
+    "webview/*.java",
+    "webview/AndroidManifest.xml",
+    "webview/build-runner.sh",
+    "webview/smoke.mjs"
   ],
   "type": "module",
-  "main": "./lib/driver.mjs",
+  "main": "./build/lib/driver.js",
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test build/test/*.test.js",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@xmldom/xmldom": "0.9.12",
+    "fontoxpath": "3.34.0",
+    "pngjs": "^7.0.0",
     "xpath": "0.1.0"
   },
   "devDependencies": {
-    "appium": "3.4.2"
+    "@appium/http-server": "^1.0.3",
+    "@types/node": "^24.0.0",
+    "@types/pngjs": "^6.0.5",
+    "appium": "4.1.0",
+    "prettier": "^3.7.0",
+    "typescript": "~5.9.3"
   },
   "peerDependencies": {
-    "appium": "^3.4.2"
+    "appium": "^4.1.0"
   },
   "engines": {
-    "node": "^22.12.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "appium": {
     "driverName": "apksim",
@@ -32,5 +44,6 @@
       "Android"
     ],
     "mainClass": "ApkSimDriver"
-  }
+  },
+  "types": "./build/lib/driver.d.ts"
 }

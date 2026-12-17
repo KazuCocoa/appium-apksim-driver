@@ -1,5 +1,5 @@
-import api from 'appium/driver.js';
-const {BaseDriver, JWProxy} = api;
+import * as api from 'appium/driver.js';
+const {BaseDriver, WebDriverProxy} = api;
 // Only translate the Appium routes used by this experiment. The on-device
 // UiAutomator2 Server performs all lookups, gestures and screenshots.
 export class RunnerDriver extends BaseDriver {
@@ -13,7 +13,7 @@ export class RunnerDriver extends BaseDriver {
       const port = slot === undefined ? 6790 : 16790 + slot;
       if (slot !== undefined && (!Number.isInteger(slot) || slot < 0 || slot > 3))
         throw Error('Invalid comparison slot');
-      this.proxy = new JWProxy({server: '127.0.0.1', port, base: '', timeout: 15000});
+      this.proxy = new WebDriverProxy({server: '127.0.0.1', port, base: '', timeout: 15000});
       await this.proxy.command('/session', 'POST', {
         capabilities: {
           firstMatch: [{}],

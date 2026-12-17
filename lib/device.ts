@@ -1,0 +1,201 @@
+import {setTimeout as wait} from 'node:timers/promises';
+
+import * as api from 'appium/driver.js';
+
+import type {Item, Tree} from './source.js';
+import type {launch} from './launch.js';
+export const constraints = {
+  apksimInstance: {presence: true, isString: true},
+  appPackage: {isString: true},
+  apksimProfile: {isString: true},
+  apksimNightMode: {isBoolean: true},
+  apksimSensorPose: {isString: true},
+  apksimWebViewRunner: {isBoolean: true},
+  apksimWebView: {isBoolean: true},
+} as const;
+
+const {BaseDriver, errors} = api;
+const poses = ['portrait', 'reverse-portrait', 'landscape', 'reverse-landscape', 'flat', 'face-down'];
+
+export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
+  desiredCapConstraints = constraints;
+  process?: Awaited<ReturnType<typeof launch>>;
+  packageName?: string;
+  lastLog?: string;
+  lastDump?: Buffer;
+  lastTree?: Tree;
+  context = 'NATIVE_APP';
+  refs = new Map<string, {path: string; identity: string}>();
+  idsByPath = new Map<string, string>();
+
+  resetElements() {
+    this.refs.clear();
+    this.idsByPath.clear();
+    this.lastDump = this.lastTree = undefined;
+  }
+
+  abstract command(line: string): Promise<Buffer>;
+  abstract tree(): Promise<Tree>;
+  abstract getWindowRect(): Promise<{x: number; y: number; width: number; height: number}>;
+  abstract reference(node: Item): Record<string, string>;
+  abstract click(id: string): Promise<void>;
+  abstract back(): Promise<void>;
+  abstract getCurrentPackage(): Promise<string>;
+  abstract setContext(name: string): Promise<void>;
+
+  async configureEnvironment() {
+    const {apksimNightMode: night, apksimSensorPose: pose} = this.opts;
+    if (night !== undefined) {
+      await this.command(night ? 'night yes' : 'night no');
+      await this.waitForWindow();
+    }
+    if (pose) {
+      if (!poses.includes(pose)) throw new errors.InvalidArgumentError('Unknown sensor pose');
+      await this.command('sensor pose ' + pose);
+    }
+  }
+
+  async waitForWindow() {
+    for (let i = 0; i < 100; i++) {
+      const {windows} = JSON.parse((await this.command('dump-views')).toString());
+      if (
+        windows.some(
+          (w: {focused: boolean; root?: {children?: unknown[]}}) => w.focused && w.root?.children?.length,
+        )
+      )
+        return;
+      await wait(50);
+    }
+    throw new errors.UnknownError('No focused window after configuration change');
+  }
+
+  async getOrientation() {
+    const {width, height} = await this.getWindowRect();
+    return width > height ? 'LANDSCAPE' : 'PORTRAIT';
+  }
+
+  async setOrientation(value: string) {
+    const target = String(value).toUpperCase();
+    if (!['PORTRAIT', 'LANDSCAPE'].includes(target))
+      throw new errors.InvalidArgumentError('Invalid orientation');
+    if ((await this.getOrientation()) === target) return;
+    const {rotation} = JSON.parse((await this.command('display')).toString());
+    await this.command(rotation % 180 ? 'rotate 0' : 'rotate 90');
+    await this.waitForWindow();
+    if ((await this.getOrientation()) !== target)
+      throw new errors.UnsupportedOperationError('Cannot rotate this profile');
+  }
+
+  async setWindowRect(x: number, y: number, width: number, height: number) {
+    if (
+      [x, y].some((v) => v != null && v !== 0) ||
+      ![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096)
+    ) {
+      throw new errors.InvalidArgumentError('Expected origin (0, 0) and width/height from 1 to 4096');
+    }
+    await this.command('resize ' + width + ' ' + height);
+    return this.getWindowRect();
+  }
+
+  async isKeyboardShown() {
+    return JSON.parse((await this.command('input ime')).toString()).imeRequestedVisible === true;
+  }
+
+  async hideKeyboard() {
+    if (!(await this.isKeyboardShown())) return;
+    await this.command('input key ESCAPE');
+    for (let i = 0; i < 10; i++) {
+      if (!(await this.isKeyboardShown())) return;
+      await wait(50);
+    }
+    throw new errors.UnsupportedOperationError('The host IME still requests visibility after ESCAPE');
+  }
+
+  async alert() {
+    if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
+    const tree = await this.tree();
+    const controls = new Map(
+      tree.all.filter((item) => item.path.startsWith(tree.activePath + '.')).map((item) => [item.id, item]),
+    );
+    const title = controls.get('android:id/alertTitle');
+    const message = controls.get('android:id/message');
+    const positive = controls.get('android:id/button1');
+    const negative = controls.get('android:id/button2');
+    if (!positive && !negative && !title) throw new errors.NoAlertOpenError();
+    return {
+      positive,
+      negative,
+      text: [title, message]
+        .map((item) => item?.view.text)
+        .filter(Boolean)
+        .join('\n'),
+    };
+  }
+
+  async getAlertText() {
+    return (await this.alert()).text;
+  }
+
+  async postAcceptAlert() {
+    const {positive} = await this.alert();
+    if (!positive) throw new errors.UnsupportedOperationError('No positive button');
+    await this.click(Object.values(this.reference(positive))[0]);
+  }
+
+  async postDismissAlert() {
+    const {negative} = await this.alert();
+    if (negative) await this.click(Object.values(this.reference(negative))[0]);
+    else await this.back();
+  }
+
+  async getLogTypes() {
+    return ['logcat'];
+  }
+
+  async getLog(type: string) {
+    if (type !== 'logcat') throw new errors.InvalidArgumentError('Only logcat is supported');
+    const lines = (await this.command('logcat -t 500')).toString().trimEnd().split('\n').filter(Boolean);
+    const last = this.lastLog ? lines.lastIndexOf(this.lastLog) : -1;
+    this.lastLog = lines.at(-1);
+    const timestamp = Date.now();
+    return lines.slice(last + 1).map((message) => ({timestamp, level: 'ALL', message}));
+  }
+
+  async queryAppState(appId: string) {
+    if (this.opts.apksimWebViewRunner) throw new errors.UnsupportedOperationError();
+    this.packageName ||= await this.getCurrentPackage();
+    if (appId !== this.packageName)
+      throw new errors.UnsupportedOperationError('Only the session package is supported');
+    try {
+      return (await this.command('ping')).toString().trim() === 'pong' ? 4 : 1;
+    } catch (err) {
+      if (['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes((err as NodeJS.ErrnoException).code ?? ''))
+        return 1;
+      throw err;
+    }
+  }
+
+  async changeApp(appId: string, activate: boolean) {
+    if (!this.process) throw new errors.UnsupportedOperationError('A managed session is required');
+    const running = (await this.queryAppState(appId)) === 4;
+    if (activate === running) return false;
+    this.resetElements();
+    this.lastLog = undefined;
+    await this.setContext('NATIVE_APP');
+    if (activate) {
+      await this.process.restart();
+      await this.configureEnvironment();
+    } else {
+      await this.process.terminate();
+    }
+    return true;
+  }
+
+  async activateApp(appId: string) {
+    await this.changeApp(appId, true);
+  }
+
+  async terminateApp(appId: string) {
+    return this.changeApp(appId, false);
+  }
+}

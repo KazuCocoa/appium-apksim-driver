@@ -1,24 +1,46 @@
 import {setTimeout as wait} from 'node:timers/promises';
 
-import api from 'appium/driver.js';
-import support from 'appium/support.js';
+import * as api from 'appium/driver.js';
+import {PNG} from 'pngjs';
 
-import {openBridge, findWeb, webStrategies, webCommands} from './webview.mjs';
-import {launch} from './launch.mjs';
-import {request, socketPath} from './socket.mjs';
-import {snapshot, serialize, locate, attribute} from './source.mjs';
-const {BaseDriver, errors} = api;
+import {openBridge, findWeb, webStrategies, webCommands} from './webview.js';
+import {DeviceDriver} from './device.js';
+import {launch} from './launch.js';
+import {request, socketPath} from './socket.js';
+import {snapshot, serialize, locate, attribute} from './source.js';
+import type {Item, Tree} from './source.js';
+import type {LaunchOptions} from './launch.js';
+
+interface Step {
+  type: string;
+  origin?: string | Record<string, string>;
+  button?: number;
+  value?: string;
+  duration?: number;
+  x?: number;
+  y?: number;
+}
+export interface Source {
+  type: string;
+  parameters?: {pointerType?: string};
+  actions: Step[];
+}
+type Point = Step & {x: number; y: number; duration: number};
+
+const {errors} = api;
 const nativeStrategies = ['id', 'class name', 'accessibility id', 'xpath'];
 const key = 'element-6066-11e4-a52e-4f735466cecf';
-function identity({view, inList}) {
+type ElementRef = Record<typeof key, string>;
+function identity({view, inList}: Item) {
   const values = [view.class, view.resourceId, view.id, view.virtualId, view.desc];
   if (inList && view.class !== 'android.widget.EditText') values.push(view.text);
   return JSON.stringify(values);
 }
 
-export class ApkSimDriver extends BaseDriver {
+export class ApkSimDriver extends DeviceDriver {
   locatorStrategies = nativeStrategies;
-  refs = new Map();
+  path!: string;
+  bridge?: Awaited<ReturnType<typeof openBridge>>;
   nextId = 0;
 
   static newMethodMap = {
@@ -26,85 +48,101 @@ export class ApkSimDriver extends BaseDriver {
     '/session/:sessionId/appium/device/current_activity': {GET: {command: 'getCurrentActivity'}},
   };
 
-  desiredCapConstraints = {
-    apksimInstance: {presence: true, isString: true},
-    appPackage: {isString: true},
-    apksimWebView: {isBoolean: true},
-  };
   settings = new api.DeviceSettings({enableMultiWindows: false}, async (name, value) => {
     if (name === 'enableMultiWindows') {
-      if (typeof value !== 'boolean') throw new errors.InvalidArgumentError('Expected boolean enableMultiWindows');
+      if (typeof value !== 'boolean')
+        throw new errors.InvalidArgumentError('Expected boolean enableMultiWindows');
       this.lastDump = undefined;
     }
   });
 
-  async createSession(...args) {
+  async createSession(...args: Parameters<DeviceDriver['createSession']>) {
     const session = await super.createSession(...args);
     try {
       this.path = socketPath(this.opts.apksimInstance);
       if (this.opts.app || this.opts.appPackage) {
         this.assertFeatureEnabled('apksim_launch');
         if (this.opts.fullReset) throw Error('fullReset is unsupported');
-        if (this.opts.apksimWebView) this.bridge = await openBridge();
-        ({path: this.path, stop: this.stop} = await launch(this.opts, this.bridge?.env));
-      } else if (this.opts.apksimWebView) {
-        throw Error('apksimWebView requires a managed session');
+        if (this.opts.apksimWebView || this.opts.apksimWebViewRunner) this.bridge = await openBridge();
+        this.process = await launch(
+          this.opts as LaunchOptions,
+          this.bridge?.env,
+          this.opts.apksimWebViewRunner ? () => !!this.bridge?.connected : undefined,
+        );
+        this.path = this.process.path;
+        if (this.opts.apksimWebViewRunner) {
+          this.packageName = this.opts.appPackage;
+          this.context = 'WEBVIEW_' + this.packageName;
+          this.locatorStrategies = webStrategies;
+          return session;
+        }
+        await this.configureEnvironment();
+      } else if (
+        this.opts.apksimWebViewRunner ||
+        this.opts.apksimWebView ||
+        this.opts.apksimProfile ||
+        this.opts.apksimSensorPose ||
+        this.opts.apksimNightMode != null
+      ) {
+        throw Error('Launch options require a managed session');
       }
-      if ((await this.command('ping')).toString().trim() !== 'pong') throw Error('Unexpected apksim response');
-      if (this.opts.appPackage && this.opts.appPackage !== await this.getCurrentPackage()) {
+      if ((await this.command('ping')).toString().trim() !== 'pong')
+        throw Error('Unexpected apksim response');
+      if (this.process) this.packageName = await this.getCurrentPackage();
+      if (this.opts.appPackage && this.opts.appPackage !== this.packageName) {
         throw Error('Launched package does not match appPackage');
       }
       return session;
     } catch (err) {
       await this.deleteSession(session[0]);
-      throw new errors.SessionNotCreatedError('Cannot connect to apksim: ' + err.message);
+      throw new errors.SessionNotCreatedError('Cannot connect to apksim: ' + (err as Error).message);
     }
   }
 
-  async deleteSession(id) {
+  async deleteSession(id?: string) {
     this.bridge?.close();
     this.bridge = undefined;
     this.context = 'NATIVE_APP';
     this.locatorStrategies = nativeStrategies;
-    this.refs.clear();
-    this.lastDump = undefined;
-    this.lastTree = undefined;
+    this.resetElements();
     try {
-      await this.stop?.();
+      await this.process?.stop();
     } finally {
-      this.stop = undefined;
+      this.process = this.packageName = this.lastLog = undefined;
       await super.deleteSession(id);
     }
   }
 
-  command(line) {
+  command(line: string) {
+    if (this.opts.apksimWebViewRunner)
+      throw new errors.UnsupportedOperationError('No native socket in instrumentation mode');
     return request(this.path, line);
   }
 
-  async tree() {
+  async tree(): Promise<Tree> {
     // Always query the simulator. Reuse parsing only for byte-identical snapshots.
     const dump = await this.command('dump-views');
-    if (this.lastDump?.equals(dump)) return this.lastTree;
-    const tree = snapshot(JSON.parse(dump), this.settings.getSettings().enableMultiWindows);
+    if (this.lastDump?.equals(dump)) return this.lastTree!;
+    const tree = snapshot(JSON.parse(dump.toString()), this.settings.getSettings().enableMultiWindows);
     this.lastDump = dump;
+    this.packageName ??= tree.packageName;
     this.lastTree = tree;
     return tree;
   }
 
-  context = 'NATIVE_APP';
-
-  async webElement(command, id, arg) {
+  async webElement(command: keyof typeof webCommands, id: string, arg?: unknown) {
     return this.execute(webCommands[command], [{[key]: id}, arg]);
   }
 
-  async getName(id) {
+  async getName(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('getName', id);
     return (await this.current(id)).cls;
   }
 
   async getContexts() {
+    if (this.opts.apksimWebViewRunner) return this.bridge?.connected ? [this.context] : [];
     const names = ['NATIVE_APP'];
-    if (this.bridge?.connected) names.push('WEBVIEW_' + await this.getCurrentPackage());
+    if (this.bridge?.connected) names.push('WEBVIEW_' + (await this.getCurrentPackage()));
     return names;
   }
 
@@ -112,16 +150,17 @@ export class ApkSimDriver extends BaseDriver {
     return this.context;
   }
 
-  async setContext(name) {
+  async setContext(name: string | null) {
     name ??= 'NATIVE_APP';
+    if (name === 'NATIVE_APP' && this.context === name) return;
     if (!(await this.getContexts()).includes(name)) throw new errors.NoSuchContextError();
     this.context = name;
     this.locatorStrategies = name === 'NATIVE_APP' ? nativeStrategies : webStrategies;
   }
 
-  async execute(script, args) {
+  async execute(script: string | Function, args: unknown[] = []) {
     if (this.context === 'NATIVE_APP') throw new errors.NotImplementedError();
-    return this.bridge.run(script, args);
+    return this.bridge!.run(script, args);
   }
 
   async title() {
@@ -133,7 +172,7 @@ export class ApkSimDriver extends BaseDriver {
   }
 
   async getWindowRect() {
-    const {width, height} = JSON.parse(await this.command('display'));
+    const {width, height} = JSON.parse((await this.command('display')).toString());
     return {x: 0, y: 0, width, height};
   }
 
@@ -143,22 +182,39 @@ export class ApkSimDriver extends BaseDriver {
     return (tree.xml ??= serialize(tree.root));
   }
 
-  resolve(tree, id) {
+  resolve(tree: Tree, id: string) {
     const ref = this.refs.get(id);
     const item = ref && tree.all.find((item) => item.path === ref.path);
-    if (!item || identity(item) !== ref.identity) throw new errors.StaleElementReferenceError();
+    if (!item || identity(item) !== ref.identity) {
+      if (ref) this.idsByPath.delete(ref.path);
+      this.refs.delete(id);
+      throw new errors.StaleElementReferenceError();
+    }
     return item;
   }
 
-  async findElOrEls(strategy, selector, many, context) {
-    const deadline = performance.now() + this.implicitWaitMs;
+  async findElOrEls(strategy: string, selector: string, many: false, context?: string): Promise<ElementRef>;
+  async findElOrEls(strategy: string, selector: string, many: true, context?: string): Promise<ElementRef[]>;
+  async findElOrEls(
+    strategy: string,
+    selector: string,
+    many: boolean,
+    context?: string,
+  ): Promise<ElementRef | ElementRef[]>;
+  async findElOrEls(
+    strategy: string,
+    selector: string,
+    many: boolean,
+    context?: string,
+  ): Promise<ElementRef | ElementRef[]> {
+    const deadline = performance.now() + (this.implicitWaitMs ?? 0);
     let nodes;
     for (;;) {
       if (this.context === 'NATIVE_APP') {
         const tree = await this.tree();
         nodes = locate(tree, strategy, selector, context ? this.resolve(tree, context) : undefined);
       } else {
-        nodes = await findWeb(this.bridge, strategy, selector, context ? {[key]: context} : null);
+        nodes = await findWeb(this.bridge!, strategy, selector, context ? {[key]: context} : null);
       }
       const remaining = deadline - performance.now();
       if (nodes.length || !(remaining > 0)) break;
@@ -168,20 +224,31 @@ export class ApkSimDriver extends BaseDriver {
       if (!many && !nodes.length) throw new errors.NoSuchElementError();
       return many ? nodes : nodes[0];
     }
-    return many ? nodes.map((node) => this.reference(node)) : this.reference(nodes[0]);
+    return many ? nodes.map((node: Item) => this.reference(node)) : this.reference(nodes[0]);
   }
 
-  reference(node) {
+  reference(node?: Item) {
     if (!node) throw new errors.NoSuchElementError();
+    const signature = identity(node);
+    const previous = this.idsByPath.get(node.path);
+    if (previous && this.refs.get(previous)?.identity === signature) return {[key]: previous};
+    if (previous) this.refs.delete(previous);
+    if (this.refs.size >= 1000) {
+      const [oldId, oldRef] = this.refs.entries().next().value!;
+      this.idsByPath.delete(oldRef.path);
+      this.refs.delete(oldId);
+    }
     const id = String(++this.nextId);
-    if (this.refs.size >= 1000) this.refs.delete(this.refs.keys().next().value);
-    this.refs.set(id, {path: node.path, identity: identity(node)});
+    this.idsByPath.set(node.path, id);
+    this.refs.set(id, {path: node.path, identity: signature});
     return {[key]: id};
   }
 
-  async active() {
+  async active(): Promise<ElementRef> {
     if (this.context !== 'NATIVE_APP') return this.execute('return document.activeElement');
-    return this.reference((await this.tree()).all.find((item) => item.view.focused && item.view.hasWindowFocus !== false));
+    return this.reference(
+      (await this.tree()).all.find((item) => item.view.focused && item.view.hasWindowFocus !== false),
+    );
   }
 
   async back() {
@@ -190,6 +257,7 @@ export class ApkSimDriver extends BaseDriver {
   }
 
   async getCurrentPackage() {
+    if (this.opts.apksimWebViewRunner) return this.packageName!;
     return (await this.tree()).packageName;
   }
 
@@ -197,21 +265,21 @@ export class ApkSimDriver extends BaseDriver {
     return (await this.tree()).activity ?? null;
   }
 
-  async current(id) {
+  async current(id: string) {
     return this.resolve(await this.tree(), id);
   }
 
-  async getText(id) {
+  async getText(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('getText', id);
     return attribute(await this.current(id), 'text');
   }
 
-  async getAttribute(name, id) {
+  async getAttribute(name: string, id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('getAttribute', id, name);
     return attribute(await this.current(id), name);
   }
 
-  async elementDisplayed(id) {
+  async elementDisplayed(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('elementDisplayed', id);
     try {
       await this.current(id);
@@ -222,29 +290,34 @@ export class ApkSimDriver extends BaseDriver {
     }
   }
 
-  async elementSelected(id) {
+  async elementSelected(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('elementSelected', id);
     return !!(await this.current(id)).view.selected;
   }
 
-  async elementEnabled(id) {
+  async elementEnabled(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('elementEnabled', id);
     return !!(await this.current(id)).view.enabled;
   }
 
-  async getElementScreenshot(id) {
+  async getElementScreenshot(id: string) {
     if (this.context !== 'NATIVE_APP') throw new errors.NotImplementedError();
     const {x: left, y: top, width, height} = await this.getElementRect(id);
-    return support.imageUtil.cropBase64Image(await this.getScreenshot(), {left, top, width, height});
+    const image = PNG.sync.read(await this.command('screenshot'));
+    const crop = new PNG({width, height});
+    PNG.bitblt(image, crop, left, top, width, height, 0, 0);
+    return PNG.sync.write(crop).toString('base64');
   }
 
-  async getElementRect(id) {
+  async getElementRect(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('getElementRect', id);
-    const [x, y, right, bottom] = (await this.current(id)).bounds;
+    const bounds = (await this.current(id)).bounds;
+    if (!bounds) throw new errors.ElementNotInteractableError();
+    const [x, y, right, bottom] = bounds;
     return {x, y, width: right - x, height: bottom - y};
   }
 
-  async click(id) {
+  async click(id: string) {
     if (this.context !== 'NATIVE_APP') return this.webElement('click', id);
     const {view, bounds} = await this.current(id);
     const [l, t, r, b] = bounds ?? [];
@@ -252,15 +325,17 @@ export class ApkSimDriver extends BaseDriver {
     await this.command('input tap ' + Math.floor((l + r) / 2) + ' ' + Math.floor((t + b) / 2));
   }
 
-  async focusEditor(id) {
+  async focusEditor(id: string) {
     const {view} = await this.current(id);
-    if (!view.enabled || view.class !== 'android.widget.EditText') throw new errors.ElementNotInteractableError();
+    if (!view.enabled || view.class !== 'android.widget.EditText')
+      throw new errors.ElementNotInteractableError();
     if (!view.focused) await this.click(id);
     const deadline = performance.now() + 4000;
     do {
-      const ime = JSON.parse(await this.command('input ime'));
+      const ime = JSON.parse((await this.command('input ime')).toString());
       // In Compose the host may report "none" until the first commitText.
-      const active = (ime.connection && ime.connection !== 'none') || ime.lastStartInput?.includes('connection=true');
+      const active =
+        (ime.connection && ime.connection !== 'none') || ime.lastStartInput?.includes('connection=true');
       if (active) {
         const current = (await this.current(id)).view;
         if (current.focused) return current;
@@ -270,34 +345,71 @@ export class ApkSimDriver extends BaseDriver {
     throw new errors.ElementNotInteractableError('No input connection for the requested field');
   }
 
-  async setValue(text, id) {
+  async setValue(text: string | string[] | null, id: string) {
     const value = Array.isArray(text) ? text.join('') : text;
     if (this.context !== 'NATIVE_APP') {
-      if (!await this.webElement('value', id, value)) throw new errors.ElementNotInteractableError();
+      if (!(await this.webElement('value', id, value))) throw new errors.ElementNotInteractableError();
       return;
     }
     await this.focusEditor(id);
     await this.command('input text ' + JSON.stringify(value));
   }
 
-  async clear(id) {
+  async clear(id: string) {
     if (this.context !== 'NATIVE_APP') return this.setValue(null, id);
     const editor = await this.focusEditor(id);
     const length = editor.text?.length ?? 0;
     if (length) await this.command('input delete ' + length + ' ' + length);
   }
 
-  async performActions(actions) {
+  async performActions(actions: Source[]) {
     if (actions.length === 1 && actions[0]?.type === 'key') {
       for (const command of keyCommands(actions[0].actions)) await this.command(command);
       return;
     }
-    const {start, end, hold} = parseTouch(actions);
+    const [source] = actions;
+    if (actions.length !== 1 || !source?.actions?.length)
+      throw new errors.InvalidArgumentError('Expected one input source');
+    const gestures = [];
+    let steps: Step[] = [];
+    for (let step of source.actions) {
+      if (!steps.length && step.type === 'pause') {
+        const duration = step.duration ?? 0;
+        if (!Number.isInteger(duration) || duration < 0 || duration > 5000)
+          throw new errors.InvalidArgumentError();
+        gestures.push(duration);
+        continue;
+      }
+      if (step.type === 'pointerMove' && typeof step.origin === 'object' && step.origin?.[key]) {
+        if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
+        const rect = await this.getElementRect(step.origin[key]);
+        step = {
+          ...step,
+          origin: 'viewport',
+          x: Math.floor(rect.x + rect.width / 2) + (step.x ?? 0),
+          y: Math.floor(rect.y + rect.height / 2) + (step.y ?? 0),
+        };
+      }
+      steps.push(step);
+      if (step.type === 'pointerUp') {
+        gestures.push(parseTouch([{...source, actions: steps}]));
+        steps = [];
+      }
+    }
+    if (steps.length) throw new errors.InvalidArgumentError('Incomplete touch gesture');
+    for (const gesture of gestures) {
+      if (typeof gesture === 'number') await wait(gesture);
+      else await this.touch(gesture);
+    }
+  }
+
+  async touch({start, end, hold}: ReturnType<typeof parseTouch>) {
+    if (start.duration) await wait(start.duration);
     if (!end && !hold) {
       await this.command(`input tap ${start.x} ${start.y}`);
       return;
     }
-    if (!hold) {
+    if (end && !hold) {
       await this.command(['input swipe', start.x, start.y, end.x, end.y, end.duration].join(' '));
       return;
     }
@@ -335,7 +447,7 @@ export class ApkSimDriver extends BaseDriver {
 }
 
 /** Validate a viewport tap or swipe with an optional hold after pointer down. */
-export function parseTouch(actions) {
+export function parseTouch(actions: Source[]) {
   const [source] = actions;
   const steps = source?.actions ?? [];
   const [start, down] = steps;
@@ -343,10 +455,10 @@ export function parseTouch(actions) {
   const end = steps.at(-2)?.type === 'pointerMove' ? steps.at(-2) : null;
   const pause = steps[2]?.type === 'pause' ? steps[2] : null;
   const hold = pause?.duration ?? 0;
-  const validMove = (step) =>
+  const validMove = (step: Step) =>
     step?.type === 'pointerMove' &&
     (step.origin ?? 'viewport') === 'viewport' &&
-    [step.x, step.y].every((v) => Number.isSafeInteger(v) && v >= 0);
+    [step.x, step.y].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0);
   if (
     actions.length !== 1 ||
     source?.type !== 'pointer' ||
@@ -356,16 +468,23 @@ export function parseTouch(actions) {
     hold < 0 ||
     hold > 5000 ||
     !validMove(start) ||
-    (start.duration ?? 0) !== 0 ||
+    !Number.isInteger(start.duration ?? 0) ||
+    (start.duration ?? 0) < 0 ||
+    (start.duration ?? 0) > 5000 ||
     down?.type !== 'pointerDown' ||
     up?.type !== 'pointerUp' ||
     down.button !== 0 ||
     up.button !== 0 ||
-    (end && (!validMove(end) || !Number.isInteger(end.duration) || end.duration < 1 || end.duration > 5000))
+    (end &&
+      (!validMove(end) ||
+        end.duration == null ||
+        !Number.isInteger(end.duration) ||
+        end.duration < 1 ||
+        end.duration > 5000))
   ) {
     throw new errors.InvalidArgumentError('Use a single viewport tap or swipe with a move lasting 1–5000 ms');
   }
-  return {start, end, hold};
+  return {start: start as Point, end: end as Point | null, hold};
 }
 
 const specialKeys = new Map([
@@ -384,7 +503,7 @@ const specialKeys = new Map([
 
 // Validate the entire sequence before sending any input. Keys cannot be held
 // across commands, and modifiers are not silently converted to literal text.
-function keyCommands(steps) {
+function keyCommands(steps: Step[]) {
   const commands = [];
   for (let i = 0; i < steps.length; i += 2) {
     const down = steps[i],
@@ -400,7 +519,8 @@ function keyCommands(steps) {
       throw new errors.InvalidArgumentError('Expected paired keyDown and keyUp actions');
     }
     if (specialKeys.has(value)) commands.push('input key ' + specialKeys.get(value));
-    else if (value >= '\uE000' && value <= '\uF8FF') throw new errors.InvalidArgumentError('Unsupported special key');
+    else if (value >= '\uE000' && value <= '\uF8FF')
+      throw new errors.InvalidArgumentError('Unsupported special key');
     else commands.push('input text ' + JSON.stringify(value));
   }
   return commands;

@@ -3,7 +3,7 @@ import {once} from 'node:events';
 import {createServer} from 'node:net';
 import {createInterface} from 'node:readline';
 
-import api from 'appium/driver.js';
+import * as api from 'appium/driver.js';
 
 const {errors} = api;
 
@@ -11,8 +11,8 @@ const {errors} = api;
 export async function openBridge() {
   const name = 'apksim-' + randomUUID();
   const token = randomUUID();
-  const clients = new Set();
-  let current;
+  const clients = new Set<import('node:net').Socket>();
+  let current: {socket: import('node:net').Socket; lines: ReturnType<typeof createInterface>} | undefined;
   const server = createServer((socket) => {
     clients.add(socket);
     socket.on('error', () => socket.destroy());
@@ -33,17 +33,19 @@ export async function openBridge() {
   await once(server, 'listening');
   return {
     env: {APKSIM_WEB_SOCKET: name, APKSIM_WEB_TOKEN: token},
-    get connected() { return !!current; },
+    get connected() {
+      return !!current;
+    },
     close() {
       for (const socket of clients) socket.destroy();
       server.close();
     },
-    async run(script, args = []) {
+    async run(script: string | Function, args: unknown[] = []) {
       if (!current) throw new errors.NoSuchContextError();
       const {socket, lines} = current;
       const body = typeof script === 'function' ? 'return (' + script.toString() + ')(...arguments)' : script;
       const js = '(' + evaluate.toString() + ')(' + JSON.stringify(body) + ',' + JSON.stringify(args) + ')';
-      const result = new Promise((resolve, reject) => {
+      const result = new Promise<string>((resolve, reject) => {
         const closed = () => reject(new errors.NoSuchContextError());
         lines.once('close', closed);
         lines.once('line', (line) => {
@@ -57,27 +59,30 @@ export async function openBridge() {
       socket.setTimeout(0);
       if (reply?.stale) throw new errors.StaleElementReferenceError();
       if (reply?.invalid) throw new errors.InvalidSelectorError(reply.message);
-      if (!reply || reply.message) throw new errors.JavaScriptError(reply?.message ?? 'WebView evaluation failed');
+      if (!reply || reply.message)
+        throw new errors.JavaScriptError(reply?.message ?? 'WebView evaluation failed');
       return reply.value ?? null;
     },
   };
 }
 
 // Serialized into the page by evaluateJavascript. Keep element IDs scoped to this document.
-export function evaluate(script, args) {
+export function evaluate(script: string, args: unknown[]) {
   const key = 'element-6066-11e4-a52e-4f735466cecf';
-  const {nodes, ids} = document.__apksimNodes ??= {nodes: new Map(), ids: new WeakMap()};
-  function unwrap(arg) {
-    if (!arg?.[key]) return arg;
+  const {nodes, ids} = ((
+    document as Document & {__apksimNodes?: {nodes: Map<string, Element>; ids: WeakMap<Element, string>}}
+  ).__apksimNodes ??= {nodes: new Map(), ids: new WeakMap()});
+  function unwrap(arg: unknown) {
+    if (!arg || typeof arg !== 'object' || !(key in arg) || typeof arg[key] !== 'string') return arg;
     const element = nodes.get(arg[key]);
     if (!element?.isConnected) throw {stale: true};
     return element;
   }
-  function wrap(value) {
+  function wrap(value: unknown): unknown {
     if (value instanceof Element) {
-      if (nodes.has(ids.get(value))) return {[key]: ids.get(value)};
+      if (nodes.has(ids.get(value)!)) return {[key]: ids.get(value)};
       const id = 'web-' + Math.random().toString(36).slice(2);
-      if (nodes.size >= 1000) nodes.delete(nodes.keys().next().value);
+      if (nodes.size >= 1000) nodes.delete(nodes.keys().next().value!);
       nodes.set(id, value);
       ids.set(value, id);
       return {[key]: id};
@@ -87,45 +92,56 @@ export function evaluate(script, args) {
   try {
     return {value: wrap(Function(script).apply(window, args.map(unwrap)))};
   } catch (err) {
-    return {message: String(err), stale: !!err.stale, invalid: err.name === 'SyntaxError'};
+    return {
+      message: String(err),
+      stale: !!(err as {stale?: boolean})?.stale,
+      invalid: (err as Error)?.name === 'SyntaxError',
+    };
   }
 }
 
-const selectors = {
+const selectors: Record<string, (query: string, parent?: Element) => Node[]> = {
   'css selector': (selector, parent) => [...(parent ?? document).querySelectorAll(selector)],
   id: (id, parent) => [...(parent ?? document).querySelectorAll('#' + CSS.escape(id))],
   'class name': (cls, parent) => [...(parent ?? document).getElementsByClassName(cls)],
   'tag name': (tag, parent) => [...(parent ?? document).getElementsByTagName(tag)],
   xpath: (query, parent) => {
     const result = document.evaluate(query, parent ?? document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE);
-    const nodes = Array.from({length: result.snapshotLength}, (_, i) => result.snapshotItem(i));
+    const nodes = Array.from({length: result.snapshotLength}, (_, i) => result.snapshotItem(i)!);
     if (nodes.some((node) => !(node instanceof Element))) throw new SyntaxError('Expected elements');
     return nodes;
   },
 };
 export const webStrategies = Object.keys(selectors);
 
-export async function findWeb(bridge, strategy, selector, parent) {
+export async function findWeb(
+  bridge: Awaited<ReturnType<typeof openBridge>>,
+  strategy: string,
+  selector: string,
+  parent: Record<string, string> | null,
+) {
   if (!Object.hasOwn(selectors, strategy)) throw new errors.InvalidSelectorError(strategy);
   return bridge.run(selectors[strategy], [selector, parent]);
 }
 
 export const webCommands = {
-  getText: (e) => e.innerText ?? e.textContent,
-  getName: (e) => e.localName,
-  getAttribute: (e, name) => e.getAttribute(name),
-  elementDisplayed: (e) => e.checkVisibility({visibilityProperty: true, opacityProperty: true}),
-  elementEnabled: (e) => !e.matches(':disabled'),
-  elementSelected: (e) => Boolean(e.selected || e.checked),
-  click: (e) => {
+  getText: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => e.innerText ?? e.textContent,
+  getName: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => e.localName,
+  getAttribute: (e: Element, name: string) => e.getAttribute(name),
+  elementDisplayed: (e: HTMLElement & {selected?: boolean; checked?: boolean}) =>
+    e.checkVisibility({visibilityProperty: true, opacityProperty: true}),
+  elementEnabled: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => !e.matches(':disabled'),
+  elementSelected: (e: HTMLElement & {selected?: boolean; checked?: boolean}) =>
+    Boolean(e.selected || e.checked),
+  click: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => {
     e.scrollIntoView({block: 'center'});
     e.click();
   },
-  getElementRect: (e) => {
+  getElementRect: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => {
     const {x, y, width, height} = e.getBoundingClientRect();
     return {x: x + scrollX, y: y + scrollY, width, height};
   },
-  value: (e, text) => {
+  value: (e: HTMLInputElement, text: string | null) => {
     if (!e.matches('input, textarea') || e.readOnly || e.disabled) return false;
     e.focus();
     e.value = text === null ? '' : e.value + text;

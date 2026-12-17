@@ -1,0 +1,51 @@
+name: Appium 4
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.9.1'
+      - name: Build Compose fixture
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+          mkdir -p .lab/build
+          keytool -genkeypair -keystore .lab/build/test.keys -storepass android -keypass android -alias debug -keyalg RSA -dname CN=Test -validity 30
+          gradle -p fixture assembleDebug
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: gem install appium_lib_core -v 14.5.1 --no-document
+      - name: Run Ruby client on apksim
+        env:
+          APPIUM_HOME: ${{ runner.temp }}/appium-home
+          ANDROID_CLI: ${{ runner.temp }}/android
+          APKSIM_APP: ${{ github.workspace }}/fixture/build/outputs/apk/debug/compose-check-debug.apk
+        run: |
+          curl -fsSL --retry 3 https://dl.google.com/android/cli/1.1.17205650/linux_x86_64/android -o "$ANDROID_CLI"
+          echo "9f1f16d70fb7b760920750161a51d2b91f82af6493b04b8c06c6cad938d7bd3d  $ANDROID_CLI" | sha256sum --check
+          chmod +x "$ANDROID_CLI"
+          ANDROID_CLI_APKSIM=1 "$ANDROID_CLI" --no-metrics apksim -- version
+          node node_modules/appium/index.js driver install --source=local "$PWD"
+          node node_modules/appium/index.js --address 127.0.0.1 --allow-insecure apksim:apksim_launch &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4723/status
+          ruby examples/compose.rb

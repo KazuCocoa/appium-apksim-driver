@@ -8,3 +8,5 @@ fixture/.kotlin/
 *.keystore
 *.apk
 fixture/local.properties
+
+/build/

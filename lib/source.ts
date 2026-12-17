@@ -1,7 +1,49 @@
 import {DOMImplementation} from '@xmldom/xmldom';
-import api from 'appium/driver.js';
+import * as api from 'appium/driver.js';
 import xpath from 'xpath';
+import fontoxpath from 'fontoxpath';
 
+export interface View {
+  class: string;
+  bounds?: number[];
+  children?: View[];
+  text?: string;
+  desc?: string;
+  id?: string;
+  resourceId?: string;
+  testTag?: string;
+  [field: string]: unknown;
+}
+interface WindowDump {
+  name?: string;
+  title?: string;
+  packageName?: string;
+  focused?: boolean;
+  hasWindowFocus?: boolean;
+  root: View;
+}
+interface Display {
+  width: number;
+  height: number;
+  rotation: number;
+}
+interface Root {
+  tag: string;
+  children: Item[];
+  display?: Display;
+  document?: ReturnType<typeof buildDocument>;
+}
+export interface Item extends Root {
+  view: View;
+  bounds?: number[];
+  path: string;
+  packageName: string;
+  index: number;
+  inList: boolean;
+  cls: string;
+  id: string;
+}
+export type Tree = ReturnType<typeof snapshot> & {xml?: string};
 const {errors} = api;
 const classes = new Map([
   ['com.android.internal.policy.DecorView', 'android.widget.FrameLayout'],
@@ -15,7 +57,7 @@ const aliases = new Map([
   ['packageName', 'package'],
 ]);
 
-function clipped(bounds, parent) {
+function clipped(bounds?: number[], parent?: number[]) {
   if (!bounds || !parent) return bounds;
   return [
     Math.max(bounds[0], parent[0]),
@@ -27,9 +69,16 @@ function clipped(bounds, parent) {
 
 // The simulator omits scrollable for some Compose containers. Only infer it
 // from overflow of the original bounds, before clipping to the parent.
-function isScrollable(view) {
+function isScrollable(view: View) {
   if (view.scrollable != null) return view.scrollable;
-  if (!view.virtual || !view.bounds || !view.children?.length) return false;
+  if (!view.bounds || !view.children?.length) return false;
+  if (
+    !view.virtual &&
+    !['ListView', 'RecyclerView', 'ScrollView', 'HorizontalScrollView'].includes(
+      view.class.split('.').at(-1)!,
+    )
+  )
+    return false;
   const [l, t, r, b] = view.bounds;
   return view.children.some((child) => {
     if (!child.bounds || child.shown === false) return false;
@@ -38,7 +87,14 @@ function isScrollable(view) {
   });
 }
 
-function visit(view, parent, path, packageName, limit, all) {
+function visit(
+  view: View,
+  parent: Root | Item,
+  path: string,
+  packageName: string,
+  limit: number[] | undefined,
+  all: Item[],
+) {
   if (!view || view.shown === false || (view.visibility && view.visibility !== 'VISIBLE')) return;
   // Compose creates an empty interop host even when no Android Views are embedded.
   if (view.class === 'androidx.compose.ui.platform.AndroidViewsHandler' && !view.children?.length) return;
@@ -46,9 +102,11 @@ function visit(view, parent, path, packageName, limit, all) {
   if (bounds && (bounds[2] <= bounds[0] || bounds[3] <= bounds[1])) return;
   const cls = classes.get(view.class) ?? view.class;
   const tag = /^[a-zA-Z_][\w.-]*$/.test(cls) ? cls : 'node';
-  const item = {
+  const item: Item = {
     view,
-    inList: parent.inList || parent.cls === 'android.widget.ListView' || parent.cls?.endsWith('.RecyclerView'),
+    inList:
+      'cls' in parent &&
+      (parent.inList || parent.cls === 'android.widget.ListView' || parent.cls.endsWith('.RecyclerView')),
     path,
     bounds,
     tag,
@@ -64,9 +122,9 @@ function visit(view, parent, path, packageName, limit, all) {
 }
 
 /** Collect visible screen records without constructing a DOM for native locators. */
-export function snapshot({display, windows}, multi = false) {
-  const root = {tag: 'hierarchy', children: [], display};
-  const all = [];
+export function snapshot({display, windows}: {display?: Display; windows: WindowDump[]}, multi = false) {
+  const root: Root = {tag: 'hierarchy', children: [], display};
+  const all: Item[] = [];
   const screen = display && [0, 0, display.width, display.height];
   const active = windows.findLast((w) => w.focused || w.hasWindowFocus) ?? windows.at(-1);
   const [packageName, activity] = (active?.title ?? active?.name ?? '').split('/');
@@ -76,13 +134,25 @@ export function snapshot({display, windows}, multi = false) {
     const pkg = window.packageName ?? (title.includes('/') ? title.split('/')[0] : '');
     visit(window.root, root, window.name ?? title, pkg, screen, all);
   }
-  return {root, all, packageName: active?.packageName ?? packageName, activity};
+  return {
+    root,
+    all,
+    activePath: active?.name ?? active?.title,
+    packageName: active?.packageName ?? packageName,
+    activity,
+  };
 }
 
-function attributes(item) {
-  if (!item.view) {
+function attributes(item: Root | Item): Record<string, unknown> {
+  if (!('view' in item)) {
     const {width, height, rotation} = item.display ?? {};
-    return {index: 0, class: 'hierarchy', rotation, width, height};
+    return {
+      index: 0,
+      class: 'hierarchy',
+      rotation: rotation && rotation >= 90 ? rotation / 90 : rotation,
+      width,
+      height,
+    };
   }
   const {view: v, cls, bounds, index, packageName, id} = item;
   const [x, y, r, b] = bounds ?? [];
@@ -105,24 +175,37 @@ function attributes(item) {
     selected: v.selected ?? false,
     bounds: bounds ? '[' + x + ',' + y + '][' + r + ',' + b + ']' : '',
     displayed: true,
+    'accessibility-focused': v.accessibilityFocused,
+    'important-for-accessibility': v.importantForAccessibility,
+    'screen-reader-focusable': v.screenReaderFocusable,
+    'content-invalid': v.contentInvalid,
+    'input-type': v.inputType,
     hint: v.hint,
     error: v.error,
   };
 }
 
-export function attribute(item, name) {
+export function attribute(item: Item, name: string) {
   const attrs = attributes(item);
   const key = aliases.get(name) ?? name;
   return Object.hasOwn(attrs, key) && attrs[key] != null ? String(attrs[key]) : null;
 }
 
-const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '&#10;', '\r': '&#13;', '\t': '&#9;'};
-function escape(value) {
+const entities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  '\n': '&#10;',
+  '\r': '&#13;',
+  '\t': '&#9;',
+};
+function escape(value: unknown) {
   return typeof value === 'string' ? value.replace(/[&<>"\u0000-\u001f]/g, (c) => entities[c] ?? '') : value;
 }
 
 /** Serialize directly to avoid building and traversing a second tree. */
-export function serialize(item) {
+export function serialize(item: Root): string {
   let xml = '<' + item.tag;
   const attrs = attributes(item);
   for (const key in attrs) {
@@ -132,36 +215,45 @@ export function serialize(item) {
   return xml + '>' + item.children.map(serialize).join('') + '</' + item.tag + '>';
 }
 
-function buildDocument(root) {
+function buildDocument(root: Root) {
   const doc = new DOMImplementation().createDocument(null, root.tag, null);
-  const records = new Map();
-  function append(item, node) {
+  const records = new Map<object, Item>();
+  function append(item: Root | Item, node: ReturnType<typeof doc.createElement>) {
     const attrs = attributes(item);
     for (const key in attrs) {
       if (attrs[key] != null) node.setAttribute(key, String(attrs[key]));
     }
-    if (item.view) records.set(node, item);
+    if ('view' in item) records.set(node, item);
     for (const child of item.children) {
-      append(child, node.appendChild(doc.createElement(child.tag)));
+      const element = doc.createElement(child.tag);
+      node.appendChild(element);
+      append(child, element);
     }
   }
-  append(root, doc.documentElement);
+  append(root, doc.documentElement!);
   return {doc, records};
 }
 
-function byXPath(root, selector) {
+function byXPath(root: Root, selector: string) {
   // Cache only the full document, never a DOM for every possible subtree.
-  const {doc, records} = root.view ? buildDocument(root) : (root.document ??= buildDocument(root));
+  const {doc, records} = 'view' in root ? buildDocument(root) : (root.document ??= buildDocument(root));
   try {
-    const nodes = xpath.select(selector, root.view ? doc.documentElement : doc);
+    const context = 'view' in root ? doc.documentElement : doc;
+    let nodes;
+    try {
+      nodes = xpath.select(selector, context as unknown as Node);
+    } catch {
+      // Keep the common XPath 1.0 path fast and support newer functions and syntax.
+      nodes = fontoxpath.evaluateXPathToNodes(selector, context as unknown as Node);
+    }
     if (!Array.isArray(nodes) || nodes.some((n) => n.nodeType !== 1)) throw Error('Expected view elements');
-    return nodes.filter((n) => records.has(n)).map((n) => records.get(n));
+    return nodes.filter((n) => records.has(n)).map((n) => records.get(n)!);
   } catch (err) {
-    throw new errors.InvalidSelectorError(err.message);
+    throw new errors.InvalidSelectorError((err as Error).message);
   }
 }
 
-export function locate(tree, strategy, selector, context) {
+export function locate(tree: Tree, strategy: string, selector: string, context?: Item) {
   if (strategy === 'xpath') {
     // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
     const exact = !context && /^\/\/\*\[@([a-z-]+)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
@@ -171,7 +263,7 @@ export function locate(tree, strategy, selector, context) {
     }
     return byXPath(context ?? tree.root, selector);
   }
-  const match =
+  const match: (item: Item) => boolean =
     strategy === 'id'
       ? (item) => item.id === selector
       : strategy === 'class name'

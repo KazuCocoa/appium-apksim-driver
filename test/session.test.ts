@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {test} from 'node:test';
 
-import {ApkSimDriver} from '../lib/driver.mjs';
-import {launchArgs} from '../lib/launch.mjs';
+import {ApkSimDriver} from '../lib/driver.js';
+import {launchArgs} from '../lib/launch.js';
 
 const appPackage = 'dev.example.demo';
 const apksimInstance = 'test';
@@ -13,7 +13,9 @@ for (const target of [{app}, {appPackage}]) {
   test('launches ' + Object.keys(target)[0] + ' without wiping the instance', () => {
     assert.deepEqual(launchArgs({...target, apksimInstance}).slice(3), [
       ...(target.app ? [app] : ['run', appPackage]),
-      '--instance', apksimInstance, '--headless',
+      '--instance',
+      apksimInstance,
+      '--headless',
     ]);
   });
 }
@@ -27,7 +29,9 @@ test('uses focused window for source, active element and lookup until settings c
   const driver = new ApkSimDriver();
   const title = appPackage + '/.Main';
   const windows = ['dialog', 'behind'].map((text, i) => ({
-    title, name: 'window' + i, focused: !i,
+    title,
+    name: 'window' + i,
+    focused: !i,
     root: {class: 'android.widget.Button', focused: true, text},
   }));
   driver.command = async (cmd) => {
@@ -68,11 +72,16 @@ test('web context requires a connected test WebView and restores native locators
   const name = 'WEBVIEW_' + appPackage;
   assert.deepEqual(await driver.getContexts(), ['NATIVE_APP']);
   await assert.rejects(driver.setContext(name), {name: 'NoSuchContextError'});
-  driver.bridge = {connected: true, run: async (script, args) => {
-    assert.match(script.toString(), /querySelectorAll/);
-    assert.equal(args[0], '#test');
-    return [];
-  }};
+  driver.bridge = {
+    connected: true,
+    env: {APKSIM_WEB_SOCKET: '', APKSIM_WEB_TOKEN: 'a-b-c-d-e'},
+    close() {},
+    run: async (script, args = []) => {
+      assert.match(script.toString(), /querySelectorAll/);
+      assert.equal(args[0], '#test');
+      return [];
+    },
+  };
   await driver.setContext(name);
   assert.equal(await driver.getCurrentContext(), name);
   assert.deepEqual(await driver.findElements('css selector', '#test'), []);

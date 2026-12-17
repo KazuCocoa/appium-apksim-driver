@@ -4,7 +4,7 @@ import {appendFileSync, readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {availableParallelism, totalmem} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {request, socketPath} from '../lib/socket.mjs';
+import {request, socketPath} from '../build/lib/socket.js';
 
 const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER, CLI} = process.env;
 const cli = ['--no-metrics', 'apksim', '--'];

@@ -7,10 +7,11 @@ import {resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 
-import api from 'appium/driver.js';
+import {server} from '@appium/http-server';
+import {routeConfiguringFunction} from 'appium/driver.js';
 
-import {ApkSimDriver} from '../lib/driver.mjs';
-import {request, socketPath} from '../lib/socket.mjs';
+import {ApkSimDriver} from '../build/lib/driver.js';
+import {request, socketPath} from '../build/lib/socket.js';
 import {lookup} from './lookup.mjs';
 
 const [baseline, file] = process.argv.slice(2);
@@ -20,8 +21,8 @@ const {ANDROID_CLI, APKSIM_APP} = process.env;
 const servers = [];
 async function endpoint(Driver, port) {
   const driver = new Driver();
-  const host = await api.server({
-    routeConfiguringFunction: api.routeConfiguringFunction(driver),
+  const host = await server({
+    routeConfiguringFunction: routeConfiguringFunction(driver),
     port,
     hostname: '127.0.0.1',
     basePath: '',

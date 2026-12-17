@@ -1,19 +1,20 @@
 # appium-apksim-driver
 
-An experimental Appium 3 driver for Android CLI APK simulator instances.
+An experimental Appium 4 driver for Android CLI APK simulator instances.
 The driver connects to the simulator's local Unix socket.
 The protocol is undocumented. The tested combination is Android CLI 1.1.17205650,
-Appium 3.4.2 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
+Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 
 ## Install and run
 
 Use the same Linux user and HOME for the Android CLI and Appium. Use trusted APKs
 because apksim executes app code on the host. Bind Appium to loopback.
 
-From the driver checkout, with Appium 3 available on PATH:
+From the driver checkout, with Appium 4 available on PATH:
 
 ```sh
 npm ci
+npm run build
 npm test
 export APPIUM_HOME="$HOME/.appium-apksim"
 appium driver install --source=local "$PWD"
@@ -77,6 +78,39 @@ previously installed standalone APK. Split packages require noReset enabled.
 A managed session closes its process on deletion even with noReset enabled.
 Full reset is unsupported. Omit both launch capabilities to attach as above.
 
+## TypeScript, Ruby and device commands
+
+The implementation and unit tests use strict TypeScript. Run `npm test` with
+Node.js 22.22.2+ (22.x), 24.15+ (24.x) or 26+. Rebuild after editing.
+The [Ruby client example](examples/compose.rb) uses the Compose fixture and
+the managed server above. Set `APKSIM_APP` to its absolute APK path.
+
+```sh
+gem install appium_lib_core -v 14.5.1 --no-document
+ruby examples/compose.rb
+```
+
+Managed sessions accept the following optional capabilities.
+
+| Capability | Values |
+| --- | --- |
+| `appium:apksimProfile` | phone, phone-small, tablet, foldable, tv, wear, auto |
+| `appium:apksimNightMode` | true or false |
+| `appium:apksimSensorPose` | portrait, reverse-portrait, landscape, reverse-landscape, flat, face-down |
+
+Orientation and window resizing use the simulator display. Resizing requires
+both dimensions (1–4096 px) with the window at the origin. Keyboard visibility
+reflects the host IME request. Hide sends Escape when requested and verifies
+the result. Native Android alerts support text, accept and dismiss using
+framework resource IDs. Custom dialogs may need ordinary element commands.
+Selenium log endpoints expose up to 500 recent logcat lines per read with
+retrieval timestamps. Repeated reads use the previous last line as a cursor.
+
+App state supports the session package only (4 for reachable and 1 for stopped).
+Use terminate and activate on managed sessions. After a crash or closed activity,
+call activate to relaunch, then locate elements again. Commands that might have
+changed the app are never automatically replayed.
+
 ## Native windows
 
 Page source and locators use the focused window by default. Set
@@ -110,6 +144,38 @@ as the launcher and run the end-to-end check.
 
 ```sh
 node webview/smoke.mjs /path/to/webview-demo.apk
+```
+
+### WebView-only instrumentation for an unchanged APK
+
+For your own application, install a separate Android instrumentation APK signed
+with the same test key. The launcher activity must contain a JavaScript-enabled
+WebView within 15 seconds. This session controls the first matching WebView.
+It has no native socket or native context. Keep using the in-app helper for
+hybrid tests. The test manifest must name the target application ID.
+
+With Android SDK Platform 35, Build Tools 36.0.0 and the test signing credentials
+in `TEST_KEYSTORE` and `TEST_STORE_PASS`, run the following in Bash. Use a
+dedicated instance. The example application ID is `dev.example.simcheck`.
+The provider install is necessary on the tested CLI build under instrumentation.
+
+```sh
+export ANDROID_CLI_APKSIM=1 DROIDSIM_WEBVIEW=1
+runner=$(bash webview/build-runner.sh dev.example.simcheck | tail -1)
+provider="$HOME/.android/cli/packs/1.1.17205650/apksim/lib/apksim/webview/webview.apk"
+for apk in "$APKSIM_APP" "$runner" "$provider"; do
+  android --no-metrics apksim -- install --instance web-test "$apk"
+done
+```
+
+Start the managed server from that environment. Use `appium:apksimInstance`
+set to `web-test`, `appium:appPackage` set to the application ID and
+`appium:apksimWebViewRunner` set to true. Omit `appium:app` and other launch
+options. The example smoke test expects the DOM in [MainActivity.java](webview/MainActivity.java)
+with the helper import and attach call removed.
+
+```sh
+APKSIM_WEB_RUNNER=web-test node webview/smoke.mjs
 ```
 
 ## Appium MCP
@@ -164,7 +230,7 @@ commands are supported.
   BasicTextField. The driver focuses the field, checks its IME connection and sends
   a JSON-quoted string. Clear uses the reported text length around the cursor.
   Masked editors and active selections may behave differently.
-- W3C touch actions support one viewport tap, long press or swipe. Use a
+- W3C touch actions support a sequence of taps, long presses and swipes with viewport or native element origins. Use one touch source. For each gesture use a
   zero-duration move, down, optional pause up to 5000 ms, optional move lasting
   1–5000 ms and up. Use button 0.
 - Keyboard actions accept one source with complete keyDown/keyUp pairs.
@@ -186,14 +252,14 @@ For example, send this payload to `POST /session/{sessionId}/actions`.
 Use explicit waits for changes to the app. The source is a subset of Android view
 attributes. Element references use window and view paths plus identity attributes
 and a 1,000-entry cache. Find elements again after list recycling or layout changes.
-There is no WebView or multi-touch support.
+Multi-touch is unsupported. WebView modes are described above.
 Native Windows and macOS were not tested as driver hosts.
 
 ### Page source compatibility
 
 Each read requests a fresh view dump. Byte-identical replies reuse the most
 recent parsed tree and any generated XML or XPath document. Native lookups
-do not require a DOM. XPath uses the XPath 1.0 engine from the xpath package.
+do not require a DOM. XPath uses the xpath engine first and falls back to fontoxpath for XPath 2.0 expressions such as matches() and ends-with(). This does not guarantee identical semantics for all expressions.
 The driver clips child rectangles to visible parent bounds, filters empty
 Compose interop hosts and maps DecorView and AndroidComposeView to the widget
 classes seen in UI Automator. Package is derived from the window title when

@@ -54,6 +54,27 @@ export async function exercise(call, row, instance) {
       await cmd('/appium/settings', {settings: {waitForIdleTimeout: 0}});
       assert.equal((await cmd('/appium/settings')).waitForIdleTimeout, 0);
     }
+    if (process.env.APKSIM_BENCH === 'xpath') {
+      const {compareXPath} = await import('./xpath.mjs');
+      return await compareXPath(cmd, row);
+    }
+    if (process.env.APKSIM_BENCH === 'node') {
+      const button = await find('Send', 'accessibility id');
+      const tasks = {
+        source: async () => assert.match(await cmd('/source'), /Ready/),
+        accessibility: () => find('Send', 'accessibility id'),
+        xpath: () => find('//android.widget.EditText', 'xpath'),
+        text: () => cmd(button + '/text'),
+      };
+      const count = Number(process.env.ITERATIONS ?? 20);
+      for (const [name, task] of Object.entries(tasks)) {
+        await task();
+        const start = performance.now();
+        for (let i = 0; i < count; i++) await task();
+        row[name] = +((performance.now() - start) / count).toFixed(3);
+      }
+      return;
+    }
     if (process.env.APKSIM_BENCH === 'compat') {
       const {compat} = await import('./compat.mjs');
       return await compat(cmd, row);

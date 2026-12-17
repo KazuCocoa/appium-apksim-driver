@@ -4,11 +4,11 @@ import {test} from 'node:test';
 import {DOMParser} from '@xmldom/xmldom';
 import xpath from 'xpath';
 
-import {ApkSimDriver} from '../lib/driver.mjs';
-import {snapshot} from '../lib/source.mjs';
+import {ApkSimDriver} from '../lib/driver.js';
+import {snapshot, type View} from '../lib/source.js';
 
 function fixture() {
-  const row = {
+  const row: View = {
     class: 'android.widget.TextView',
     id: 'entry',
     text: 'A & "B" <C>\nD',
@@ -17,8 +17,14 @@ function fixture() {
     clickable: true,
     virtual: true,
   };
-  const list = {class: 'android.view.View', id: 'items', virtual: true, bounds: [0, 0, 100, 40], children: [row]};
-  const root = {
+  const list: View = {
+    class: 'android.view.View',
+    id: 'items',
+    virtual: true,
+    bounds: [0, 0, 100, 40],
+    children: [row],
+  };
+  const root: View = {
     class: 'com.android.internal.policy.DecorView',
     bounds: [0, 0, 100, 100],
     children: [
@@ -31,7 +37,8 @@ function fixture() {
   const driver = new ApkSimDriver();
   driver.tree = async () =>
     snapshot({display: {width: 100, height: 100, rotation: 0}, windows: [{name: 'app/.Main', root}]});
-  const find = async (id, context) => Object.values(await driver.findElOrEls('id', id, false, context))[0];
+  const find = async (id: string, context?: string) =>
+    Object.values(await driver.findElOrEls('id', id, false, context))[0];
   return {driver, row, list, root, find};
 }
 
@@ -40,7 +47,7 @@ test('source, attributes and XPath agree on the visible subtree', async () => {
   const xml = await driver.getPageSource();
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   const entry = await find('entry');
-  const node = xpath.select1('//*[@resource-id="entry"]', doc);
+  const node = xpath.select1('//*[@resource-id="entry"]', doc as unknown as Node) as Element;
   for (const [key, value] of Object.entries({
     index: '0',
     package: 'app',
@@ -74,7 +81,7 @@ test('source, attributes and XPath agree on the visible subtree', async () => {
 test('a nonempty Compose interop host keeps its embedded view', async () => {
   const {driver, root} = fixture();
   assert.doesNotMatch(await driver.getPageSource(), /AndroidViewsHandler/);
-  root.children[0].children = [{class: 'android.widget.Button', text: 'Embedded'}];
+  root.children![0].children = [{class: 'android.widget.Button', text: 'Embedded'}];
   assert.match(await driver.getPageSource(), /Embedded/);
 });
 
@@ -88,7 +95,9 @@ for (const query of [
   test('matches serialized XPath ' + query, async () => {
     const {driver} = fixture();
     const doc = new DOMParser().parseFromString(await driver.getPageSource(), 'application/xml');
-    const ids = xpath.select(query, doc).map((n) => n.getAttribute('resource-id'));
+    const ids = (xpath.select(query, doc as unknown as Node) as Element[]).map((n) =>
+      n.getAttribute('resource-id'),
+    );
     const matches = await driver.findElOrEls('xpath', query, true);
     assert.deepEqual(
       await Promise.all(matches.map((m) => driver.getAttribute('resource-id', Object.values(m)[0]))),
@@ -109,19 +118,22 @@ test('scopes locators to the parent and detects stale context', async () => {
 });
 
 for (const many of [false, true]) {
-  test('implicit wait retries a missing ' + (many ? 'collection' : 'element') + ' with a fresh tree', async () => {
-    const {driver, row} = fixture();
-    const tree = driver.tree;
-    let calls = 0;
-    driver.tree = () => {
-      row.shown = ++calls > 1;
-      return tree();
-    };
-    driver.implicitWaitMs = 500;
-    const result = await driver.findElOrEls('id', 'entry', many);
-    assert.equal(calls, 2);
-    assert.equal(many ? result.length : Object.keys(result).length, 1);
-  });
+  test(
+    'implicit wait retries a missing ' + (many ? 'collection' : 'element') + ' with a fresh tree',
+    async () => {
+      const {driver, row} = fixture();
+      const tree = driver.tree;
+      let calls = 0;
+      driver.tree = () => {
+        row.shown = ++calls > 1;
+        return tree();
+      };
+      driver.implicitWaitMs = 500;
+      const result = await driver.findElOrEls('id', 'entry', many);
+      assert.equal(calls, 2);
+      assert.equal(Array.isArray(result) ? result.length : Object.keys(result).length, 1);
+    },
+  );
 }
 
 test('invalid XPath fails immediately', async () => {
@@ -137,7 +149,9 @@ test('always polls the socket and invalidates cached XML and XPath on change', a
   driver.command = async (name) => {
     assert.equal(name, 'dump-views');
     calls++;
-    return Buffer.from(JSON.stringify({windows: [{name: 'demo/.Test', root: {class: 'android.widget.Button', text}}]}));
+    return Buffer.from(
+      JSON.stringify({windows: [{name: 'demo/.Test', root: {class: 'android.widget.Button', text}}]}),
+    );
   };
   const before = await driver.tree();
   assert.equal(await driver.tree(), before);

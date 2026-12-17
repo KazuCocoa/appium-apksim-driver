@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {appendFileSync, writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {request, socketPath} from '../lib/socket.mjs';
+import {request, socketPath} from '../build/lib/socket.js';
 import {exercise} from './flow.mjs';
 
 const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER} = process.env;
@@ -13,7 +14,8 @@ const env = {...process.env, ANDROID_CLI_APKSIM: '1'};
 const count = Number(process.argv[2] ?? 6);
 const file = process.argv[3] ?? 'run-' + Date.now() + '.jsonl';
 const url = 'http://127.0.0.1:4786';
-const status = () => fetch('http://127.0.0.1:6790/status', {signal: AbortSignal.timeout(1000)}).then((r) => r.json());
+const status = () =>
+  fetch('http://127.0.0.1:6790/status', {signal: AbortSignal.timeout(1000)}).then((r) => r.json());
 const elapsed = (t) => Number((performance.now() - t).toFixed(3));
 
 async function call(path, body, method = body ? 'POST' : 'GET') {
@@ -46,7 +48,11 @@ async function trial(backend, index) {
         'true',
         APKSIM_RUNNER,
       ];
-  const proc = spawn(ANDROID_CLI, [...cli, ...args], {env, detached: true, stdio: ['ignore', 'ignore', 'pipe']});
+  const proc = spawn(ANDROID_CLI, [...cli, ...args], {
+    env,
+    detached: true,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
   let tail = '';
   proc.stderr.on('data', (data) => {
     tail = (tail + data).slice(-1500);
@@ -68,7 +74,17 @@ async function trial(backend, index) {
     }
     await delay(500);
     const row = {index, backend};
-    await exercise(call, row, instance);
+    if (env.APKSIM_BENCH === 'ruby') {
+      const script = fileURLToPath(new URL('./client.rb', import.meta.url));
+      const output = execFileSync('ruby', [script], {
+        env: {...env, BACKEND: backend, APKSIM_INSTANCE: instance, APPIUM_URL: url},
+        encoding: 'utf8',
+        timeout: 60000,
+      });
+      Object.assign(row, JSON.parse(output.trim().split('\n').at(-1)));
+    } else {
+      await exercise(call, row, instance);
+    }
     console.log('PASS', JSON.stringify(row));
     appendFileSync(file, JSON.stringify(row) + '\n');
   } finally {
