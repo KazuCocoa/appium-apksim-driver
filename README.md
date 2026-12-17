@@ -402,3 +402,7 @@ single-element search for `TestFolder002`.
 
 This stress test used a modified phone profile in an isolated copy of the
 ApkSim pack. See the [setup and limitations](bench/README.md#tall-screen-comparison).
+
+## License
+
+[Apache License 2.0](LICENSE)

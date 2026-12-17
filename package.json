@@ -1,6 +1,7 @@
 {
   "name": "appium-apksim-driver",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "description": "Appium driver for running Android CLI apksim instances",
   "repository": "github:KazuCocoa/appium-apksim-driver",
   "files": [
