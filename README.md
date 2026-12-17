@@ -257,9 +257,11 @@ Native Windows and macOS were not tested as driver hosts.
 
 ### Page source compatibility
 
-Each read requests a fresh view dump. Byte-identical replies reuse the most
-recent parsed tree and any generated XML or XPath document. Native lookups
-do not require a DOM. Exact attribute XPath can also skip the DOM. Other native
+Each native element search requests a fresh view dump. Byte-identical
+replies reuse the parsed tree and any generated XML or XPath document.
+The driver can reuse one previous document-wide XPath result for stable
+expressions. Scoped searches and time-dependent queries are evaluated
+again. Native ID and class lookups do not require a DOM. Exact attribute XPath can also skip the DOM. Other native
 expressions use `fontoxpath`, including `matches()` with two arguments and
 `ends-with()`. Class names and supported functions can differ from UiAutomator2.
 See the [XPath comparisons](bench/README.md#native-xpath-on-fossify-apps).

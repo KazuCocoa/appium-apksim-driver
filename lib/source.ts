@@ -42,7 +42,10 @@ export interface Item extends Root {
   cls: string;
   id: string;
 }
-export type Tree = ReturnType<typeof snapshot> & {xml?: string};
+export type Tree = ReturnType<typeof snapshot> & {
+  xml?: string;
+  lastXPath?: {selector: string; items: Item[]; reusable?: boolean};
+};
 const {errors} = api;
 const classes = new Map([
   ['com.android.internal.policy.DecorView', 'android.widget.FrameLayout'],
@@ -258,6 +261,41 @@ function byXPath(root: Root, selector: string) {
   }
 }
 
+// Only inspect function calls on a repeat lookup. XPath can depend on time
+// or call extension functions even if the UI has not changed.
+const stableFunctions = new Set([
+  'contains',
+  'starts-with',
+  'ends-with',
+  'matches',
+  'lower-case',
+  'upper-case',
+  'normalize-space',
+  'position',
+  'last',
+  'not',
+  'count',
+  'string',
+]);
+
+function canReuseXPath(selector: string) {
+  if (selector.includes('#') || selector.includes('=>')) return false;
+  if (!selector.includes('(')) return true;
+  try {
+    const doc = new DOMImplementation().createDocument(null, 'query', null);
+    const ast = fontoxpath.parseScript<Element>(selector, {}, doc as unknown as Document);
+    const functions = ast.getElementsByTagNameNS('*', 'functionName');
+    return Array.from(functions).every(
+      (fn) =>
+        fn.getAttribute('xqx:URI') === 'http://www.w3.org/2005/xpath-functions' &&
+        stableFunctions.has(fn.textContent ?? ''),
+    );
+  } catch {
+    // Cache analysis must never change whether a valid lookup succeeds.
+    return false;
+  }
+}
+
 export function locate(tree: Tree, strategy: string, selector: string, context?: Item) {
   if (strategy === 'xpath') {
     // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
@@ -266,7 +304,16 @@ export function locate(tree: Tree, strategy: string, selector: string, context?:
       const [, name, quoted, singleQuoted] = exact;
       return tree.all.filter((item) => attribute(item, name) === (quoted ?? singleQuoted));
     }
-    return byXPath(context ?? tree.root, selector);
+    if (context) return byXPath(context, selector);
+    const last = tree.lastXPath;
+    if (last?.selector === selector) {
+      last.reusable ??= canReuseXPath(selector);
+      if (last.reusable) return last.items;
+      return byXPath(tree.root, selector);
+    }
+    const items = byXPath(tree.root, selector);
+    tree.lastXPath = {selector, items};
+    return items;
   }
   const match: (item: Item) => boolean =
     strategy === 'id'

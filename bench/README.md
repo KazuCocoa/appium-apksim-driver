@@ -368,7 +368,7 @@ took the median of five block means (20 calls per query, rotating order).
 
 These end-to-end differences range from a 5.5% improvement to a 4.0% slowdown.
 Even exact lookup without a DOM costs about 31 ms. Every call still reads the
-view dump to detect changes. We do not cache results across calls.
+view dump to detect changes. These runs predate the one-query cache measured below.
 
 [Replay](replay.mjs) compares ordered element paths and times the same saved
 700-view File Manager dump on Windows with Node 24.24.0. Run it with
@@ -424,3 +424,26 @@ component through either command. Accepting or dismissing a dialog button
 and tapping an unfocused editor reuse the element resolved within that
 operation. Focus is checked again after the tap. Separate WebDriver searches
 still request fresh dumps, even on a stationary screen.
+
+### Repeated XPath on an unchanged screen
+
+In a separate comparison against 73f07be, the driver kept one document-wide
+query result on the parsed tree. Each search still fetched the full dump.
+A changed byte or multi-window setting invalidates the tree. Scoped searches
+bypass this cache. On repetition, queries with function calls are checked
+against a list of deterministic XPath functions. Unknown functions are
+evaluated again. Simple exact attribute queries retain their direct scan.
+
+We used the tall File Manager screen with the same six-block protocol
+described above. These are median block means in ms per WebDriver search.
+The `dense-reuse` rows in [fossify.jsonl](fossify.jsonl) contain the raw means.
+
+| Version | Exact | AND | contains | matches | Position |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 73f07be | 31.21 | 35.66 | 33.90 | 36.19 | 35.35 |
+| One-query cache | 31.02 | 30.96 | 30.31 | 30.02 | 30.21 |
+
+This measures repeated queries, with one session per version. It does not
+predict a speedup when changing selectors or navigating between screens.
+The replay script clears the result cache before timing engine evaluation.
+The synthetic test reports repeat, reused DOM and fresh tree separately.

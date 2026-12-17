@@ -1,6 +1,6 @@
 import {locate, snapshot} from '../build/lib/source.js';
 import assert from 'node:assert/strict';
-console.log('Children | Selector | Reused tree (ms) | New tree (ms)');
+console.log('Children | Selector | Repeat (ms) | Reused DOM (ms) | New tree (ms)');
 for (const count of [20, 500]) {
   const windows = [
     {
@@ -23,10 +23,11 @@ for (const count of [20, 500]) {
     ['xpath', '//android.widget.TextView[matches(@text,"^Row 3$")]'],
   ]) {
     const stats = [];
-    for (const reuse of [true, false]) {
+    for (const mode of ['repeat', 'dom', 'fresh']) {
       const samples = [];
       for (let i = 0; i < 25; i++) {
-        const t = reuse ? tree : snapshot({windows});
+        const t = mode === 'fresh' ? snapshot({windows}) : tree;
+        if (mode === 'dom') t.lastXPath = undefined;
         const start = performance.now();
         const found = locate(t, using, selector);
         const time = performance.now() - start;
@@ -34,7 +35,7 @@ for (const count of [20, 500]) {
         if (i >= 5) samples.push(time);
       }
       samples.sort((a, b) => a - b);
-      stats.push(((samples[9] + samples[10]) / 2).toFixed(3));
+      stats.push(((samples[9] + samples[10]) / 2).toFixed(5));
     }
     console.log(count, selector, ...stats);
   }

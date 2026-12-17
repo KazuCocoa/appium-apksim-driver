@@ -56,6 +56,8 @@ for (const file of files) {
           for (const j of i % 2 ? [0, 1] : [1, 0]) {
             const engine = j ? current : previous;
             const tree = reuse ? trees[j] : engine.snapshot(dump);
+            // Measure the evaluator independently of repeated-result reuse.
+            tree.lastXPath = undefined;
             const start = performance.now();
             const found = engine.locate(tree, 'xpath', query);
             const duration = performance.now() - start;

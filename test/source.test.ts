@@ -5,7 +5,7 @@ import {DOMParser} from '@xmldom/xmldom';
 import xpath from 'xpath';
 
 import {ApkSimDriver} from '../lib/driver.js';
-import {snapshot, type View} from '../lib/source.js';
+import {locate, snapshot, type View} from '../lib/source.js';
 
 function fixture() {
   const row: View = {
@@ -161,6 +161,30 @@ test('invalid XPath fails immediately', async () => {
   }
 });
 
+test('only reuses the last document query on the same snapshot', async () => {
+  const {driver} = fixture();
+  const tree = await driver.tree();
+  const query = '//*[contains(@text,"Outside")]';
+  const first = locate(tree, 'xpath', query);
+  assert.equal(first.length, 1);
+  assert.equal(locate(tree, 'xpath', query), first);
+  const parent = locate(tree, 'id', 'items')[0];
+  assert.deepEqual(locate(tree, 'xpath', query, parent), []);
+  assert.notEqual(locate(await driver.tree(), 'xpath', query), first);
+  locate(tree, 'xpath', '(//android.widget.TextView)[last()]');
+  assert.notEqual(locate(tree, 'xpath', query), first);
+});
+
+for (const expression of ['current-dateTime()', 'current-dateTime#0()']) {
+  test('re-evaluates time-dependent XPath with ' + expression, async () => {
+    const tree = await fixture().driver.tree();
+    const query = '//*[' + expression + ' = current-dateTime()]';
+    const result = locate(tree, 'xpath', query);
+    assert.ok(result.length);
+    assert.notEqual(locate(tree, 'xpath', query), result);
+  });
+}
+
 test('always polls the socket and invalidates cached XML and XPath on change', async () => {
   const driver = new ApkSimDriver();
   let text = 'Ready',
@@ -177,8 +201,11 @@ test('always polls the socket and invalidates cached XML and XPath on change', a
   assert.match(await driver.getPageSource(), /Ready/);
   const query = '//android.widget.Button[@text="Ready"]';
   assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
+  assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
   text = 'Clicked';
   assert.deepEqual(await driver.findElOrEls('xpath', query, true), []);
   assert.match(await driver.getPageSource(), /Clicked/);
-  assert.equal(calls, 6);
+  text = 'Ready';
+  assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
+  assert.equal(calls, 8);
 });
