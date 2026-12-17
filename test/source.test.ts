@@ -49,7 +49,6 @@ test('source, attributes and XPath agree on the visible subtree', async () => {
   const entry = await find('entry');
   const node = xpath.select1('//*[@resource-id="entry"]', doc as unknown as Node) as Element;
   for (const [key, value] of Object.entries({
-    index: '0',
     package: 'app',
     displayed: 'true',
     text: row.text,
@@ -63,7 +62,15 @@ test('source, attributes and XPath agree on the visible subtree', async () => {
   }
   assert.equal(await driver.getAttribute('resourceId', entry), 'entry');
   assert.equal(await driver.getAttribute('className', entry), row.class);
-  assert.equal(await driver.getAttribute('unknown', entry), null);
+  assert.equal(node.getAttribute('index'), '0');
+  for (const name of ['index', 'unknown', 'packageName']) {
+    await assert.rejects(driver.getAttribute(name, entry), {name: 'UnknownCommandError'});
+  }
+  assert.equal(await driver.getAttribute('CLASS', entry), row.class);
+  assert.equal(await driver.getAttribute('name', entry), row.text);
+  for (const name of ['hint', 'contentDescription', 'content-desc']) {
+    assert.equal(await driver.getAttribute(name, entry), 'null');
+  }
   assert.deepEqual(await driver.getElementRect(entry), {x: 0, y: 15, width: 100, height: 25});
   assert.equal(await driver.elementEnabled(entry), true);
   assert.equal(await driver.elementDisplayed(entry), true);
@@ -92,6 +99,9 @@ for (const query of [
   '//*[contains(@text,"B")]',
   '//*[@*="outside"]',
   '//*[@unknown or @text="Outside"]',
+  '//*[@content-desc=""]',
+  '//*[@content-desc="null"]',
+  '//*[@name="Outside"]',
   '(//android.widget.TextView)[last()]',
   '//*[@resource-id="entry"]/following::android.widget.TextView',
   '/hierarchy/android.widget.FrameLayout/android.view.View/android.widget.TextView',
@@ -104,7 +114,7 @@ for (const query of [
     );
     const matches = await driver.findElOrEls('xpath', query, true);
     assert.deepEqual(
-      await Promise.all(matches.map((m) => driver.getAttribute('resource-id', Object.values(m)[0]))),
+      await Promise.all(matches.map(async (m) => (await driver.current(Object.values(m)[0])).id)),
       ids,
     );
   });

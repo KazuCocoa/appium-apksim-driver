@@ -25,7 +25,7 @@ export interface Source {
   parameters?: {pointerType?: string};
   actions: Step[];
 }
-type Point = Step & {x: number; y: number; duration: number};
+type Point = {x: number; y: number; duration: number};
 
 const {errors} = api;
 const nativeStrategies = ['id', 'class name', 'accessibility id', 'xpath'];
@@ -259,7 +259,10 @@ export class ApkSimDriver extends DeviceDriver {
   private async windowInfo() {
     // Window titles use the same component names as dump-views. The activity
     // field may abbreviate the class, so preserve the title's spelling.
-    const {windows, focusedWindow}: {
+    const {
+      windows,
+      focusedWindow,
+    }: {
       windows: {id: number; title?: string}[];
       focusedWindow?: number;
     } = JSON.parse((await this.command('windows')).toString());
@@ -277,7 +280,9 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async getCurrentActivity() {
-    return (await this.windowInfo()).activity ?? null;
+    const {packageName, activity} = await this.windowInfo();
+    if (packageName && activity?.startsWith(packageName + '.')) return activity.slice(packageName.length);
+    return activity ?? null;
   }
 
   async current(id: string) {
@@ -387,10 +392,7 @@ export class ApkSimDriver extends DeviceDriver {
     let steps: Step[] = [];
     for (let step of source.actions) {
       if (!steps.length && step.type === 'pause') {
-        const duration = step.duration ?? 0;
-        if (!Number.isInteger(duration) || duration < 0 || duration > 5000)
-          throw new errors.InvalidArgumentError();
-        gestures.push(duration);
+        gestures.push(durationOf(step));
         continue;
       }
       if (step.type === 'pointerMove' && typeof step.origin === 'object' && step.origin?.[key]) {
@@ -416,36 +418,39 @@ export class ApkSimDriver extends DeviceDriver {
     }
   }
 
-  async touch({start, end, hold}: ReturnType<typeof parseTouch>) {
+  async touch({start, path}: ReturnType<typeof parseTouch>) {
     if (start.duration) await wait(start.duration);
-    if (!end && !hold) {
+    if (!path.length) {
       await this.command(`input tap ${start.x} ${start.y}`);
       return;
     }
-    if (end && !hold) {
+    const [end] = path;
+    if (path.length === 1 && typeof end !== 'number' && end.duration) {
       await this.command(['input swipe', start.x, start.y, end.x, end.y, end.duration].join(' '));
       return;
     }
-    // A pause while pressed (as sent by Appium MCP) requires separate touch phases.
     await this.command(`input down ${start.x} ${start.y}`);
+    let current = start;
     try {
-      await wait(hold);
-      if (!end) {
-        await this.command(`input up ${start.x} ${start.y}`);
-        return;
+      for (const step of path) {
+        if (typeof step === 'number') {
+          await wait(step);
+          continue;
+        }
+        const begin = performance.now();
+        let progress;
+        do {
+          if (step.duration) await wait(16);
+          progress = step.duration ? Math.min(1, (performance.now() - begin) / step.duration) : 1;
+          const x = Math.round(current.x + (step.x - current.x) * progress);
+          const y = Math.round(current.y + (step.y - current.y) * progress);
+          await this.command(`input move ${x} ${y}`);
+        } while (progress < 1);
+        current = step;
       }
-      const begin = performance.now();
-      let progress;
-      do {
-        await wait(16);
-        progress = Math.min(1, (performance.now() - begin) / end.duration);
-        const x = Math.round(start.x + (end.x - start.x) * progress);
-        const y = Math.round(start.y + (end.y - start.y) * progress);
-        await this.command(`input move ${x} ${y}`);
-      } while (progress < 1);
-      await this.command(`input up ${end.x} ${end.y}`);
+      await this.command(`input up ${current.x} ${current.y}`);
     } catch (error) {
-      await this.command(`input cancel ${start.x} ${start.y}`).catch(() => {});
+      await this.command(`input cancel ${current.x} ${current.y}`).catch(() => {});
       throw error;
     }
   }
@@ -459,45 +464,60 @@ export class ApkSimDriver extends DeviceDriver {
   }
 }
 
-/** Validate a viewport tap or swipe with an optional hold after pointer down. */
+function durationOf(step: Step) {
+  const duration = step.duration ?? 0;
+  if (!Number.isInteger(duration) || duration < 0 || duration > 5000)
+    throw new errors.InvalidArgumentError('Expected a duration of 0–5000 ms');
+  return duration;
+}
+
+function moveTo(step: Step, previous?: Point): Point {
+  const {origin = 'viewport', x, y} = step;
+  if (
+    step.type !== 'pointerMove' ||
+    typeof x !== 'number' ||
+    !Number.isSafeInteger(x) ||
+    typeof y !== 'number' ||
+    !Number.isSafeInteger(y)
+  )
+    throw new errors.InvalidArgumentError('Expected a viewport move or an offset from a previous move');
+  const base = origin === 'viewport' ? {x: 0, y: 0} : origin === 'pointer' ? previous : undefined;
+  if (!base) throw new errors.InvalidArgumentError('Relative touch moves require a previous position');
+  const left = base.x + x;
+  const top = base.y + y;
+  if (![left, top].every((v) => Number.isSafeInteger(v) && v >= 0))
+    throw new errors.InvalidArgumentError('Invalid touch coordinates');
+  return {x: left, y: top, duration: durationOf(step)};
+}
+
+/** Resolve relative moves and validate the entire gesture before sending a touch. */
 export function parseTouch(actions: Source[]) {
   const [source] = actions;
   const steps = source?.actions ?? [];
-  const [start, down] = steps;
+  const [first, down] = steps;
   const up = steps.at(-1);
-  const end = steps.at(-2)?.type === 'pointerMove' ? steps.at(-2) : null;
-  const pause = steps[2]?.type === 'pause' ? steps[2] : null;
-  const hold = pause?.duration ?? 0;
-  const validMove = (step: Step) =>
-    step?.type === 'pointerMove' &&
-    (step.origin ?? 'viewport') === 'viewport' &&
-    [step.x, step.y].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0);
   if (
     actions.length !== 1 ||
     source?.type !== 'pointer' ||
     source.parameters?.pointerType !== 'touch' ||
-    steps.length !== 3 + Number(Boolean(pause)) + Number(Boolean(end)) ||
-    !Number.isInteger(hold) ||
-    hold < 0 ||
-    hold > 5000 ||
-    !validMove(start) ||
-    !Number.isInteger(start.duration ?? 0) ||
-    (start.duration ?? 0) < 0 ||
-    (start.duration ?? 0) > 5000 ||
     down?.type !== 'pointerDown' ||
-    up?.type !== 'pointerUp' ||
     down.button !== 0 ||
-    up.button !== 0 ||
-    (end &&
-      (!validMove(end) ||
-        end.duration == null ||
-        !Number.isInteger(end.duration) ||
-        end.duration < 1 ||
-        end.duration > 5000))
-  ) {
-    throw new errors.InvalidArgumentError('Use a single viewport tap or swipe with a move lasting 1–5000 ms');
+    up?.type !== 'pointerUp' ||
+    up.button !== 0
+  )
+    throw new errors.InvalidArgumentError('Expected one complete touch gesture');
+  const start = moveTo(first);
+  const path: (Point | number)[] = [];
+  let current = start;
+  for (const step of steps.slice(2, -1)) {
+    if (step.type === 'pause') {
+      path.push(durationOf(step));
+    } else {
+      current = moveTo(step, current);
+      path.push(current);
+    }
   }
-  return {start: start as Point, end: end as Point | null, hold};
+  return {start, path};
 }
 
 const specialKeys = new Map([

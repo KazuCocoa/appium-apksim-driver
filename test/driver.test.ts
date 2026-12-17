@@ -82,11 +82,50 @@ test('reports the display rectangle for MCP', async () => {
   };
   assert.deepEqual(await driver.getWindowRect(), {x: 0, y: 0, width: 1080, height: 2400});
 });
+test('resolves pointer offsets and keeps a single swipe on the fast path', async () => {
+  const driver = new ApkSimDriver();
+  const calls: string[] = [];
+  driver.command = async (line) => {
+    calls.push(line);
+    return Buffer.alloc(0);
+  };
+  const move = {type: 'pointerMove', origin: 'pointer', x: -10, y: -600, duration: 450};
+  await driver.performActions([{...swipe, actions: swipe.actions.with(2, move)}]);
+  assert.deepEqual(calls, ['input swipe 20 800 10 200 450']);
+});
+
+test('accumulates relative moves across a pause and validates the full path before touching', async () => {
+  const driver = new ApkSimDriver();
+  const calls: string[] = [];
+  driver.command = async (line) => {
+    calls.push(line);
+    return Buffer.alloc(0);
+  };
+  const move = {type: 'pointerMove', origin: 'pointer', x: 10, y: -100, duration: 0};
+  const actions = swipe.actions.toSpliced(2, 1, move, {type: 'pause', duration: 1}, move);
+  for (const invalid of [
+    {x: -31},
+    {y: -701},
+    {duration: -1},
+    {duration: 5001},
+    {x: 0.5},
+    {origin: 'invalid'},
+  ]) {
+    await assert.rejects(
+      driver.performActions([{...swipe, actions: actions.with(4, {...move, ...invalid})}]),
+      {name: 'InvalidArgumentError'},
+    );
+  }
+  assert.deepEqual(calls, []);
+  await driver.performActions([{...swipe, actions}]);
+  assert.deepEqual(calls, ['input down 20 800', 'input move 30 700', 'input move 40 600', 'input up 40 600']);
+});
+
 const paused = (duration: number) => [
   {...swipe, actions: swipe.actions.toSpliced(2, 0, {type: 'pause', duration})},
 ];
 test('honors the pause used by MCP scroll and cancels interrupted touches', async () => {
-  assert.equal(parseTouch(paused(250)).hold, 250);
+  assert.equal(parseTouch(paused(250)).path[0], 250);
   const driver = new ApkSimDriver();
   const calls: string[] = [];
   driver.command = async (cmd) => {

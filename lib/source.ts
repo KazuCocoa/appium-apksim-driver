@@ -52,11 +52,14 @@ const classes = new Map([
   ['androidx.compose.ui.platform.AndroidComposeView', 'android.view.View'],
 ]);
 const aliases = new Map([
-  ['className', 'class'],
-  ['contentDescription', 'content-desc'],
-  ['resourceId', 'resource-id'],
-  ['longClickable', 'long-clickable'],
-  ['packageName', 'package'],
+  ['name', 'text'],
+  ['classname', 'class'],
+  ['contentdescription', 'content-desc'],
+  ['resourceid', 'resource-id'],
+  ['longclickable', 'long-clickable'],
+  ['importantforaccessibility', 'important-for-accessibility'],
+  ['a11y-important', 'important-for-accessibility'],
+  ['screenreaderfocusable', 'screen-reader-focusable'],
 ]);
 
 function clipped(bounds?: number[], parent?: number[]) {
@@ -187,10 +190,25 @@ function attributes(item: Root | Item): Record<string, unknown> {
   };
 }
 
-export function attribute(item: Item, name: string) {
+// XPath sees literal XML attributes without WebDriver aliases or null strings.
+function xmlAttribute(item: Item, key: string) {
   const attrs = attributes(item);
-  const key = aliases.get(name) ?? name;
   return Object.hasOwn(attrs, key) && attrs[key] != null ? String(attrs[key]) : null;
+}
+
+export function attribute(item: Item, name: string) {
+  const normalized = name.toLowerCase();
+  const key = aliases.get(normalized) ?? normalized;
+  if (key === 'selection-start') return String(item.view.selectionStart ?? null);
+  if (key === 'selection-end') return String(item.view.selectionEnd ?? null);
+  const attrs = attributes(item);
+  if (key === 'index' || !Object.hasOwn(attrs, key)) {
+    throw new errors.UnknownCommandError('Unknown element attribute ' + name);
+  }
+  // UA2 returns the literal string "null" for absent optional attributes.
+  const value = attrs[key];
+  if ((key === 'content-desc' || key === 'resource-id') && value === '') return 'null';
+  return String(value ?? null);
 }
 
 const entities: Record<string, string> = {
@@ -302,7 +320,7 @@ export function locate(tree: Tree, strategy: string, selector: string, context?:
     const exact = !context && /^\/\/\*\[@([a-z-]+)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
     if (exact) {
       const [, name, quoted, singleQuoted] = exact;
-      return tree.all.filter((item) => attribute(item, name) === (quoted ?? singleQuoted));
+      return tree.all.filter((item) => xmlAttribute(item, name) === (quoted ?? singleQuoted));
     }
     if (context) return byXPath(context, selector);
     const last = tree.lastXPath;

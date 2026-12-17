@@ -118,6 +118,39 @@ ApkSim matches IDs exactly. Use the literal Compose test tag (for example,
 For shared tests, set `appium:settings[disableIdLocatorAutocompletion]` to
 `true` only in the UiAutomator2 capabilities. ApkSim needs no extra setting.
 
+## Sharing a native test with UiAutomator2
+
+[The Compose compatibility test](bench/native-compat.mjs) sends the same
+WebDriver requests to either backend. Build the Compose fixture, start the
+corresponding server and set `APPIUM_URL` if it is not on localhost:4723.
+Use a dedicated test device. Both sessions request a clean app start.
+
+For ApkSim, enable managed launch as above and pass the server-side APK path.
+
+```sh
+APPIUM_CAPS='{"platformName":"Android","appium:automationName":"ApkSim","appium:app":"/path/to/compose-check-debug.apk","appium:apksimInstance":"compat","appium:noReset":false}' node bench/native-compat.mjs
+```
+
+For UiAutomator2, replace the serial and APK path with the ones on its host.
+
+```sh
+APPIUM_CAPS='{"platformName":"Android","appium:automationName":"UiAutomator2","appium:app":"/path/to/compose-check-debug.apk","appium:udid":"emulator-5582","appium:noReset":false,"appium:settings[disableIdLocatorAutocompletion]":true}' node bench/native-compat.mjs
+```
+
+The test checks native attributes, activity and package names, Unicode input,
+clear, and visible rows after relative and multi-step swipes. It ran on an
+API 35 Android Emulator with UiAutomator2 Driver 7.0.0 and on ApkSim API 37.
+The test uses the list rectangle to accommodate different screen offsets.
+
+- Native `getAttribute` accepts case-insensitive names. `name` reads the text.
+  Missing descriptions and hints return the string `"null"`. Unknown names,
+  including `packageName` and `index`, return the WebDriver `unknown command`
+  error. Use `package` for the package name. The XML still exposes `index`
+  and uses the original attribute names and values for XPath.
+- `currentActivity` shortens a class in the current package to a leading-dot
+  name such as `.activities.MainActivity`. Classes outside the package keep
+  their full name.
+
 ## Native windows
 
 Page source and locators use the focused window by default. Set
@@ -237,9 +270,11 @@ commands are supported.
   BasicTextField. The driver focuses the field, checks its IME connection and sends
   a JSON-quoted string. Clear uses the reported text length around the cursor.
   Masked editors and active selections may behave differently.
-- W3C touch actions support a sequence of taps, long presses and swipes with viewport or native element origins. Use one touch source. For each gesture use a
-  zero-duration move, down, optional pause up to 5000 ms, optional move lasting
-  1–5000 ms and up. Use button 0.
+- W3C touch actions use one touch source and button 0. Start each gesture
+  with a viewport or native element move, then press, move or pause as
+  needed, and release. While pressed, `origin: "pointer"` adds offsets to the
+  previous position. Move and pause durations are limited to 0–5000 ms each.
+  The driver does not retain pointer coordinates across gestures.
 - Keyboard actions accept one source with complete keyDown/keyUp pairs.
   Printable characters use the simulator's text input. Special keys include
   Backspace, Tab, Enter, Escape, Space, arrows and Delete. Modifier chords

@@ -36,7 +36,11 @@ test('reads the focused component without requesting the view hierarchy', async 
     assert.equal(cmd, 'windows');
     return Buffer.from(JSON.stringify({windows, focusedWindow}));
   };
-  assert.equal(await driver.getCurrentActivity(), 'demo.Main');
+  assert.equal(await driver.getCurrentActivity(), '.Main');
+  windows[1].title = 'demo/demo.ui.Detail';
+  assert.equal(await driver.getCurrentActivity(), '.ui.Detail');
+  windows[1].title = 'demo/demo2.Main';
+  assert.equal(await driver.getCurrentActivity(), 'demo2.Main');
   focusedWindow = 1;
   assert.equal(await driver.getCurrentPackage(), 'other');
 });
