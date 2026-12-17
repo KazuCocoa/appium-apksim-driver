@@ -120,7 +120,7 @@ reflects the host IME request. Hide sends Escape when requested and verifies
 the result. Native Android alerts support text, accept and dismiss using
 framework resource IDs. Custom dialogs may need ordinary element commands.
 Selenium log endpoints expose up to 500 recent logcat lines per read with
-retrieval timestamps. Repeated reads use the previous last line as a cursor.
+retrieval timestamps. Repeated reads compare overlapping log buffers.
 
 Managed native sessions support `isAppInstalled` and report state 0 for
 missing packages. For the session package, state 1 means stopped and 4 means

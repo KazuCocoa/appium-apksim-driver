@@ -13,7 +13,7 @@ export interface View {
   testTag?: string;
   [field: string]: unknown;
 }
-interface WindowDump {
+export interface WindowDump {
   id?: number | string;
   name?: string;
   title?: string;
@@ -127,12 +127,16 @@ function visit(
   view.children?.forEach((child, i) => visit(child, item, path + '.' + i, packageName, bounds ?? limit, all));
 }
 
+export function isFocusedWindow(window: WindowDump) {
+  return window.focused || window.hasWindowFocus;
+}
+
 /** Collect visible screen records without constructing a DOM for native locators. */
 export function snapshot({display, windows}: {display?: Display; windows: WindowDump[]}, multi = false) {
   const root: Root = {tag: 'hierarchy', children: [], display};
   const all: Item[] = [];
   const screen = display && [0, 0, display.width, display.height];
-  const active = windows.findLast((w) => w.focused || w.hasWindowFocus) ?? windows.at(-1);
+  const active = windows.findLast(isFocusedWindow) ?? windows.at(-1);
   const [packageName, activity] = (active?.title ?? active?.name ?? '').split('/');
   let activePath = '';
   const occurrences = new Map<string, number>();

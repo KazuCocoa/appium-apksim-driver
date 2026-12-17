@@ -2,7 +2,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 import * as api from 'appium/driver.js';
 
-import type {Item, Tree} from './source.js';
+import {isFocusedWindow, type Item, type Tree, type WindowDump} from './source.js';
 import type {launch} from './launch.js';
 export const constraints = {
   apksimInstance: {presence: true, isString: true},
@@ -26,7 +26,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
   desiredCapConstraints = constraints;
   process?: Awaited<ReturnType<typeof launch>>;
   packageName?: string;
-  lastLog?: string;
+  lastLogLines?: string[];
   lastDump?: Buffer;
   lastTree?: Tree;
   context = 'NATIVE_APP';
@@ -60,13 +60,8 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
 
   async waitForWindow() {
     for (let i = 0; i < 100; i++) {
-      const {windows} = JSON.parse((await this.command('dump-views')).toString());
-      if (
-        windows.some(
-          (w: {focused: boolean; root?: {children?: unknown[]}}) => w.focused && w.root?.children?.length,
-        )
-      )
-        return;
+      const {windows}: {windows: WindowDump[]} = JSON.parse((await this.command('dump-views')).toString());
+      if (windows.some((window) => isFocusedWindow(window) && window.root)) return;
       await wait(50);
     }
     throw new errors.UnknownError('No focused window after configuration change');
@@ -163,11 +158,18 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
 
   async getLog(type: string) {
     if (type !== 'logcat') throw new errors.InvalidArgumentError('Only logcat is supported');
-    const lines = (await this.command('logcat -t 500')).toString().trimEnd().split('\n').filter(Boolean);
-    const last = this.lastLog ? lines.lastIndexOf(this.lastLog) : -1;
-    this.lastLog = lines.at(-1);
+    const lines = (await this.command('logcat -t 500')).toString().split(/\r?\n/).filter(Boolean);
+    const previous = this.lastLogLines ?? [];
+    this.lastLogLines = lines;
+    // A repeated message is not a unique cursor. Match the overlap of the two log buffers.
+    let overlap = Math.min(previous.length, lines.length);
+    while (overlap > 0) {
+      const start = previous.length - overlap;
+      if (previous[start] === lines[0] && previous.slice(start).every((line, i) => line === lines[i])) break;
+      overlap--;
+    }
     const timestamp = Date.now();
-    return lines.slice(last + 1).map((message) => ({timestamp, level: 'ALL', message}));
+    return lines.slice(overlap).map((message) => ({timestamp, level: 'ALL', message}));
   }
 
   async isAppInstalled(appId: string) {
@@ -198,7 +200,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
     const running = state === 4;
     if (activate === running) return false;
     this.resetElements();
-    this.lastLog = undefined;
+    this.lastLogLines = undefined;
     await this.setContext('NATIVE_APP');
     if (activate) {
       await this.process.restart();

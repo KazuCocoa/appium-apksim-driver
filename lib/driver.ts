@@ -121,7 +121,7 @@ export class ApkSimDriver extends DeviceDriver {
     try {
       await this.process?.stop();
     } finally {
-      this.process = this.packageName = this.lastLog = undefined;
+      this.process = this.packageName = this.lastLogLines = undefined;
       await super.deleteSession(id);
     }
   }
@@ -165,8 +165,11 @@ export class ApkSimDriver extends DeviceDriver {
 
   async setContext(name: string | null) {
     name ??= 'NATIVE_APP';
-    if (name === 'NATIVE_APP' && this.context === name) return;
-    if (!(await this.getContexts()).includes(name)) throw new errors.NoSuchContextError();
+    if (name === 'NATIVE_APP') {
+      if (this.opts.apksimWebViewRunner) throw new errors.NoSuchContextError();
+    } else if (!(await this.getContexts()).includes(name)) {
+      throw new errors.NoSuchContextError();
+    }
     this.context = name;
     this.locatorStrategies = name === 'NATIVE_APP' ? nativeStrategies : webStrategies;
   }
@@ -443,13 +446,15 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async performActions(actions: Source[]) {
-    if (actions.length === 1 && actions[0]?.type === 'key') {
-      for (const command of keyCommands(actions[0].actions)) await this.command(command);
+    const source = Array.isArray(actions) && actions.length === 1 ? actions[0] : undefined;
+    if (!source || !Array.isArray(source.actions) || source.actions.some((step) => !step?.type))
+      throw new errors.InvalidArgumentError('Expected one input source with valid actions');
+    if (source.type === 'key') {
+      for (const command of keyCommands(source.actions)) await this.command(command);
       return;
     }
-    const [source] = actions;
-    if (actions.length !== 1 || !source?.actions?.length)
-      throw new errors.InvalidArgumentError('Expected one input source');
+    if (source.type !== 'pointer' || source.parameters?.pointerType !== 'touch' || !source.actions.length)
+      throw new errors.InvalidArgumentError('Expected a touch or key source');
     const gestures = [];
     let steps: Step[] = [];
     for (let step of source.actions) {

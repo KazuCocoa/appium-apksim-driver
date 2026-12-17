@@ -133,3 +133,60 @@ test('attached sessions cannot stop the caller application', async () => {
   await assert.rejects(driver.terminateApp('demo'), {name: 'UnsupportedOperationError'});
   assert.deepEqual(commands, []);
 });
+
+test('logcat preserves new lines when the last message repeats', async () => {
+  const replies = {'logcat -t 500': 'one\ntwo\n'};
+  const {driver} = simulator(replies);
+  await driver.getLog('logcat');
+  replies['logcat -t 500'] = 'one\ntwo\nthree\ntwo\n';
+  const read = async () => (await driver.getLog('logcat')).map((row) => row.message);
+  assert.deepEqual(await read(), ['three', 'two']);
+  assert.deepEqual(await read(), []);
+  replies['logcat -t 500'] = 'three\ntwo\ntwo\nfour  \n';
+  assert.deepEqual(await read(), ['two', 'four  ']);
+});
+
+test('configuration waits accept a focused leaf window', async () => {
+  const {driver, commands} = simulator({
+    'dump-views': {windows: [{hasWindowFocus: true, root: {class: 'TextView'}}]},
+  });
+  await driver.waitForWindow();
+  assert.deepEqual(commands, ['dump-views']);
+});
+
+test('switching back to native does not require the closed app to answer', async () => {
+  const driver = new ApkSimDriver();
+  driver.context = 'WEBVIEW_demo';
+  driver.bridge = {
+    connected: true,
+    env: {APKSIM_WEB_SOCKET: '', APKSIM_WEB_TOKEN: 'a-b-c-d-e'},
+    close() {},
+    run: async () => null,
+  };
+  driver.getCurrentPackage = async () => {
+    throw Error('App closed');
+  };
+  await driver.setContext(null);
+  assert.equal(await driver.getCurrentContext(), 'NATIVE_APP');
+});
+
+test('WebView-only runners still reject native context switches', async () => {
+  const driver = new ApkSimDriver();
+  driver.context = 'WEBVIEW_demo';
+  Object.assign(driver.opts, {apksimWebViewRunner: true});
+  await assert.rejects(driver.setContext(null), {name: 'NoSuchContextError'});
+  assert.equal(await driver.getCurrentContext(), 'WEBVIEW_demo');
+});
+
+for (const source of [
+  {type: 'key'},
+  {type: 'pointer', parameters: {pointerType: 'touch'}, actions: [null]},
+  {type: 'wheel', actions: [{type: 'pause', duration: 0}]},
+  {type: 'pointer', parameters: {pointerType: 'mouse'}, actions: [{type: 'pause'}]},
+]) {
+  test('rejects malformed or unsupported actions before input: ' + JSON.stringify(source), async () => {
+    const {driver, commands} = simulator();
+    await assert.rejects(driver.performActions([source as never]), {name: 'InvalidArgumentError'});
+    assert.deepEqual(commands, []);
+  });
+}
