@@ -121,7 +121,8 @@ sequenceDiagram
     end
 ```
 
-Each lookup reads the socket even when the last result was cached. A
+Each lookup reads the socket even when the last result was cached.
+[View change detection](#view-change-detection) explains why. A
 byte-identical snapshot can reuse the parsed tree, XML and XPath document.
 ID and class lookups scan the tree directly. General XPath expressions use
 `fontoxpath`. Only the last eligible document-wide query can reuse its result.
@@ -194,3 +195,34 @@ Revisit ChromeDriver when ApkSim provides an officially supported way for
 the host to access WebView DevTools. Verify target discovery, create a
 WebDriver session and repeat the [WebView smoke test's DOM assertions](../test/webview/smoke.mjs)
 through ChromeDriver before replacing the bridge.
+
+## View change detection
+
+We checked the control socket of Android CLI 1.1.17205650 (ApkSim
+0.1.0-bazel, Android 17 API 37, Linux headless). Neither the CLI nor
+the socket help listed a view generation number, conditional read,
+change subscription or incremental view dump.
+
+On a stationary Compose screen, `dump-views --since 1` and
+`dump-views --diff` returned the same full 16,950-byte payload as
+`dump-views` and an unknown flag. A successful response alone does
+not establish flag support. The socket rejected `view-generation`,
+`view-changes`, `dump-views-diff` and `watch-views` as unknown commands.
+
+To check whether cheaper state queries could replace a dump, we focused a
+Compose editor, recorded the responses, entered text, then sampled again
+after leaving the editor idle.
+
+| Query | Observation |
+| --- | --- |
+| `display`, `windows` | Both stayed byte-identical while the text changed. Display configuration counters such as `configSeq` miss content edits. |
+| `vsync`, `gpu`, `layers` | Responses changed while the view dump stayed identical. Rendering activity does not establish a hierarchy change. |
+| `window` | Returned `none` in headless mode. |
+| `input state` | Input counters cannot account for app-initiated updates. |
+
+A 700-element File Manager screen produced a 1,501,096-byte payload.
+Comparing bytes saves parsing work but still transfers the whole payload.
+Sharing a snapshot during validation reduced two reads to one for a swipe
+between two elements. See the [measurement procedure](../test/bench/README.md#view-dump-cost).
+Revisit cross-command reuse if a future simulator can reliably report
+changes to all visible attributes, bounds, focus and windows.
