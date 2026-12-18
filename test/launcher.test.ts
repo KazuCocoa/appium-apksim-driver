@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 
+import {ApkSim, ApkSimEnvironmentError} from '@appium/apksim';
+
 import {launch} from '../lib/launch.js';
+
+test('reports unsupported hosts through @appium/apksim', async (t) => {
+  t.mock.method(ApkSim, 'isSupportedPlatform', () => false);
+  await assert.rejects(launch({apksimInstance: 'demo', appPackage: 'demo'}), ApkSimEnvironmentError);
+});
 
 for (const runner of [false, true]) {
   test(
@@ -12,7 +19,7 @@ for (const runner of [false, true]) {
       ? 'passes WebView credentials only through the runner environment'
       : 'a descendant holding stderr cannot block launcher cleanup',
     {
-      skip: process.platform !== 'linux',
+      skip: !ApkSim.isSupportedPlatform(),
       timeout: 5000,
     },
     async (t) => {
@@ -29,6 +36,7 @@ for (const runner of [false, true]) {
       await writeFile(
         cli,
         `#!/usr/bin/env node
+if (process.argv.includes('silent')) process.exit(23);
 if (process.argv.includes('help')) {
   console.log('am instrument');
   process.exit(0);
@@ -56,6 +64,7 @@ console.error('launcher exited');
         );
       } else {
         await assert.rejects(launch(opts), /launcher exited/);
+        await assert.rejects(launch({...opts, appPackage: 'silent'}), /exit code 23/);
       }
     },
   );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
-import {key, mobile, request} from './request.mjs';
+import {key, mobile, request} from '../request.mjs';
 
 const common = JSON.parse(process.env.APPIUM_CAPS);
 const pkg = 'dev.example.simcheck';

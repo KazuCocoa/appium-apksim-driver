@@ -1,22 +1,17 @@
 import assert from 'node:assert/strict';
-import {spawn, execFileSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {appendFileSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {request, socketPath} from '../../build/lib/socket.js';
+import {key} from '../request.mjs';
+import {prepare, startTrial} from '../simulator.mjs';
+import {checkPort, startServer} from './server.mjs';
 
-import {ELEMENT_KEY as key} from '../../lib/constants.ts';
-
-const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER, CLI} = process.env;
-const cli = ['--no-metrics', 'apksim', '--'];
-const env = {...process.env, ANDROID_CLI_APKSIM: '1'};
+const {APKSIM_APP, APKSIM_TEST_APP, CLI} = process.env;
 const [file, widths = '1,2,4', reps = '4', modes = 'socket,uia2,tuned'] = process.argv.slice(2);
 assert(Number.isSafeInteger(Number(reps)) && Number(reps) > 0);
-assert(
-  file && CLI && ANDROID_CLI && APKSIM_APP && APKSIM_TEST_APP && APKSIM_RUNNER,
-  'Missing output file or environment variable',
-);
+assert(file && CLI && APKSIM_APP, 'Missing output file, CLI or APKSIM_APP');
 const sizes = widths.split(',').map(Number);
 const backends = modes.split(',');
 assert(sizes.every((n) => [1, 2, 4].includes(n)) && backends.every((s) => ['socket', 'uia2', 'tuned'].includes(s)));
@@ -29,53 +24,6 @@ const hz = Number(execFileSync('getconf', ['CLK_TCK']));
 const round = (v) => +v.toFixed(2);
 const now = () => performance.now();
 const elapsed = (t) => round(now() - t);
-const apiPort = 4787;
-
-async function call(path, body, method = body ? 'POST' : 'GET', port = apiPort) {
-  const response = await fetch('http://127.0.0.1:' + port + path, {
-    method,
-    body: JSON.stringify(body),
-    headers: {'content-type': 'application/json'},
-    signal: AbortSignal.timeout(30000),
-  });
-  const {value} = await response.json();
-  if (!response.ok) throw Error(path + ' ' + value.message?.slice(0, 250));
-  return value;
-}
-
-function start(exe, args) {
-  const proc = spawn(exe, args, {env, detached: true, stdio: ['ignore', 'ignore', 'pipe']});
-  let tail = '';
-  proc.stderr.on('data', (b) => {
-    tail = (tail + b).slice(-1500);
-  });
-  const closed = new Promise((resolve) => proc.once('close', resolve));
-  function signal(sig) {
-    try {
-      process.kill(-proc.pid, sig);
-    } catch (e) {
-      if (e.code !== 'ESRCH') throw e;
-    }
-  }
-  return {
-    pid: proc.pid,
-    async ready(check) {
-      const t = now();
-      while (proc.exitCode === null && proc.signalCode === null && now() - t < 60000) {
-        if (await check().catch(() => false)) return;
-        await delay(50);
-      }
-      throw Error('Startup failed: ' + tail);
-    },
-    async stop() {
-      signal('SIGTERM');
-      const timer = setTimeout(() => signal('SIGKILL'), 3000);
-      await closed;
-      clearTimeout(timer);
-    },
-  };
-}
-
 // Include the Appium and Android CLI process groups, excluding this HTTP client.
 function stats(groups, memory = false) {
   let ticks = 0;
@@ -117,14 +65,8 @@ async function workload(clients, groups, locator) {
   return {ms, durations, cpuMs, rps: round((100000 * clients.length) / ms), pssMiB: stats(groups, true)};
 }
 
-async function connect(worker, slotInfo, mode, begin, sessions) {
-  const {slot, instance, port} = slotInfo;
+async function connect({slot, instance}, mode, begin, sessions) {
   const socket = mode === 'socket';
-  await worker.ready(async () =>
-    socket
-      ? (await request(socketPath(instance), 'dump-views')).includes('"Ready"')
-      : (await call('/status', undefined, 'GET', port)).ready,
-  );
   const t = now();
   const {sessionId} = await call('/session', {
     capabilities: {
@@ -158,35 +100,18 @@ async function batch(server, width, mode, index) {
   const sessions = [];
   const active = slots.slice(0, width);
   const begin = now();
-  const workers = active.map(({instance, port}) =>
-    start(ANDROID_CLI, [
-      ...cli,
-      ...(mode === 'socket'
-        ? [APKSIM_APP, '--instance', instance, '--headless', '--timeout', '150']
-        : [
-            'am',
-            '--instance',
-            instance,
-            'instrument',
-            '-w',
-            '-r',
-            '--timeout',
-            '150',
-            '-e',
-            'disableAnalytics',
-            'true',
-            '-e',
-            'benchPort',
-            String(port),
-            APKSIM_RUNNER,
-          ]),
-    ]),
-  );
+  const workers = [];
   try {
-    const attempts = await Promise.allSettled(workers.map((p, i) => connect(p, active[i], mode, begin, sessions)));
+    const attempts = await Promise.allSettled(
+      active.map(async (slot) => {
+        const run = await startTrial(slot.sim, mode, {timeoutSeconds: 150, port: slot.port});
+        workers.push(run);
+        return connect(slot, mode, begin, sessions);
+      }),
+    );
     for (const r of attempts) if (r.status === 'rejected') throw r.reason;
     const clients = attempts.map((r) => r.value.cmd);
-    const groups = [server.pid, ...workers.map((p) => p.pid)];
+    const groups = [server.pid, ...workers.map((run) => run.process.pid)];
     const paths = await Promise.all(
       clients.map(async (cmd, i) => {
         const path = '/element/' + (await cmd('/element', locators.id))[key];
@@ -220,30 +145,18 @@ async function batch(server, width, mode, index) {
 
 writeFileSync(file, '', {flag: 'wx'});
 console.log('CPUs', availableParallelism(), 'MiB', round(totalmem() / 1048576), 'ticks/s', hz);
-for (const port of [apiPort, ...slots.flatMap((s) => [s.port, s.port + 100])]) {
-  try {
-    await call('/status', undefined, 'GET', port);
-    throw Error('Port occupied: ' + port);
-  } catch (err) {
-    if (err.cause?.code !== 'ECONNREFUSED') throw err;
+const needsRunner = backends.some((mode) => mode !== 'socket');
+if (needsRunner) {
+  for (const {port} of slots) {
+    await checkPort(port);
+    await checkPort(port + 100);
   }
 }
-for (const {instance} of slots) {
-  for (const apk of [APKSIM_APP, APKSIM_TEST_APP])
-    execFileSync(ANDROID_CLI, [...cli, 'install', '--instance', instance, apk], {env, stdio: 'ignore', timeout: 60000});
-}
-const server = start(process.execPath, [
-  CLI,
-  '--address',
-  '127.0.0.1',
-  '--port',
-  String(apiPort),
-  '--log-level',
-  'error',
-  '--log-no-colors',
-]);
+const apks = needsRunner ? [APKSIM_APP, APKSIM_TEST_APP] : [APKSIM_APP];
+for (const slot of slots) slot.sim = await prepare(slot.instance, apks);
+const server = await startServer(4787, 'error');
+const {call} = server;
 try {
-  await server.ready(() => call('/status'));
   for (const width of sizes) {
     for (let i = 0; i < Number(reps); i++) {
       for (const mode of backends) await batch(server, width, mode, i);

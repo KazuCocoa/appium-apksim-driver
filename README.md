@@ -13,7 +13,7 @@ Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 
 ## Install and run
 
-Use the same Linux user and HOME for the Android CLI and Appium. Use trusted APKs
+Use the same OS user and HOME for the Android CLI and Appium. Use trusted APKs
 because apksim executes app code on the host. Bind Appium to loopback.
 
 With Appium 4 available on PATH, install the driver and its npm dependencies:
@@ -54,7 +54,7 @@ Session deletion releases element references and leaves the app running.
 The caller owns startup and shutdown. ADB and an instrumentation APK are unnecessary.
 On this CLI build an instrumentation launch did not expose the same socket.
 
-## Managed sessions on Linux
+## Managed sessions
 
 To start and stop a trusted test APK with the session, enable launch explicitly.
 The simulator runs APK code on the Appium host. Restrict access to trusted
@@ -389,7 +389,9 @@ Use explicit waits for changes to the app. The source is a subset of Android vie
 attributes. Element references use window and view paths plus identity attributes
 and a cache of 1,000 references or enough for the latest batch, whichever is larger. Find elements again after list recycling or layout changes.
 Multi-touch is unsupported. WebView modes are described above.
-Native Windows and macOS were not tested as driver hosts.
+Managed sessions use the host checks in `@appium/apksim` 1.2.0. We verified
+Linux x64, including WSL 2. The library also accepts macOS arm64, where
+this driver remains untested. On Windows, run both Appium and the CLI inside WSL 2.
 
 ### Page source compatibility
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {key, mobile, request} from './request.mjs';
+import {key, mobile, request} from '../request.mjs';
 
 const caps = JSON.parse(process.env.APPIUM_CAPS);
 const {sessionId} = await request('/session', {capabilities: {alwaysMatch: caps, firstMatch: [{}]}});

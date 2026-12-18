@@ -2,22 +2,14 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {ELEMENT_KEY as key} from '../../lib/constants.ts';
+import {createRequest, key} from '../request.mjs';
+import {prepare} from '../simulator.mjs';
 
-const url = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
+const call = createRequest(process.env.APPIUM_URL ?? 'http://127.0.0.1:4723', 60000);
 const runner = process.env.APKSIM_WEB_RUNNER;
 assert(runner || process.argv[2], 'Pass the test APK path');
-async function call(path, body, method = body ? 'POST' : 'GET') {
-  const response = await fetch(url + path, {
-    method,
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
-  });
-  const {value} = await response.json();
-  if (!response.ok) throw Object.assign(new Error(value.message), {code: value.error});
-  return value;
-}
+
+if (runner && process.argv.length > 2) await prepare(runner, process.argv.slice(2));
 
 const {sessionId} = await call('/session', {
   capabilities: {

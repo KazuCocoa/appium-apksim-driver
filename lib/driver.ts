@@ -68,7 +68,6 @@ export class ApkSimDriver extends DeviceDriver {
   async createSession(...args: Parameters<DeviceDriver['createSession']>) {
     const session = await super.createSession(...args);
     try {
-      this.path = socketPath(this.opts.apksimInstance);
       if (this.opts.app || this.opts.appPackage) {
         this.assertFeatureEnabled('apksim_launch');
         const {appWaitDuration, appWaitActivity, appWaitPackage, apksimWebViewRunner} = this.opts;
@@ -110,6 +109,8 @@ export class ApkSimDriver extends DeviceDriver {
         this.opts.apksimNightMode != null
       ) {
         throw Error('Launch options require a managed session');
+      } else {
+        this.path = socketPath(this.opts.apksimInstance);
       }
       if ((await this.command('ping')).toString().trim() !== 'pong')
         throw Error('Unexpected apksim response');

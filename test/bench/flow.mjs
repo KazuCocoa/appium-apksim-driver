@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {key, mobile} from './request.mjs';
+import {key, mobile} from '../request.mjs';
 
 const swipe = {
   actions: [
