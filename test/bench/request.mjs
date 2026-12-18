@@ -12,3 +12,7 @@ export async function request(path, body, method = body ? 'POST' : 'GET') {
   if (!response.ok) throw Object.assign(new Error(value.message), {code: value.error});
   return value;
 }
+
+export function mobile(cmd, name) {
+  return cmd('/execute/sync', {script: 'mobile: ' + name, args: [{}]});
+}

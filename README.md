@@ -209,9 +209,9 @@ See [lifecycle compatibility](docs/compatibility.md#launch-and-lifecycle) for ex
 Page source and locators use the focused window by default. Set
 `enableMultiWindows` to `true` via Appium settings to include background
 windows. Back, active element and element name are supported. The
-`/appium/device/current_package` and `/appium/device/current_activity` session
-routes infer the component from the window title when available. Re-query
-list rows after scrolling. The driver uses a path and a small set of attributes
+`mobile: getCurrentPackage` and `mobile: getCurrentActivity` commands infer
+the component from the window title when available. Re-query list rows
+after scrolling. The driver uses a path and a small set of attributes
 including row text to detect recycled views. Identical rows can be ambiguous.
 
 ## Experimental WebView support

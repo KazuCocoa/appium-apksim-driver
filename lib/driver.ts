@@ -13,7 +13,6 @@ import {
   MAX_ELEMENT_REFERENCES,
   NATIVE_CONTEXT,
   NATIVE_STRATEGIES,
-  NEW_METHOD_MAP,
   POLL_INTERVAL_MS,
   SPECIAL_KEYS,
   WEBVIEW_PREFIX,
@@ -57,7 +56,6 @@ export class ApkSimDriver extends DeviceDriver {
   nextId = 0;
 
   static executeMethodMap = EXECUTE_METHOD_MAP;
-  static newMethodMap = NEW_METHOD_MAP;
 
   settings = new api.DeviceSettings({enableMultiWindows: false}, async (name, value) => {
     if (name === 'enableMultiWindows') {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {key, request} from './request.mjs';
+import {key, mobile, request} from './request.mjs';
 
 const caps = JSON.parse(process.env.APPIUM_CAPS);
 const {sessionId} = await request('/session', {capabilities: {alwaysMatch: caps, firstMatch: [{}]}});
@@ -20,7 +20,7 @@ try {
   const editor = await find('editor');
   const button = await find('Send', 'accessibility id');
   const list = await find('list');
-  const activity = await cmd('/appium/device/current_activity');
+  const activity = await mobile(cmd, 'getCurrentActivity');
   const {x, y, width, height} = await cmd(list + '/rect');
   console.log({activity, x, y, width, height});
   const startX = Math.floor(x + width / 2);
@@ -28,7 +28,7 @@ try {
   const bottom = Math.floor(y + height * 0.94);
   const distance = bottom - top;
   assert.equal(activity, '.MainActivity');
-  assert.equal(await cmd('/appium/device/current_package'), 'dev.example.simcheck');
+  assert.equal(await mobile(cmd, 'getCurrentPackage'), 'dev.example.simcheck');
   for (const [element, expected] of [
     [
       editor,

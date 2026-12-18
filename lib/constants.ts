@@ -36,11 +36,6 @@ export const EXECUTE_METHOD_MAP = {
   'mobile: getCurrentPackage': {command: 'getCurrentPackage'},
 } as const;
 
-export const NEW_METHOD_MAP = {
-  '/session/:sessionId/appium/device/current_package': {GET: {command: 'getCurrentPackage'}},
-  '/session/:sessionId/appium/device/current_activity': {GET: {command: 'getCurrentActivity'}},
-};
-
 export const SENSOR_POSES = [
   'portrait',
   'reverse-portrait',

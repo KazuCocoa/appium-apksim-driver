@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {ELEMENT_KEY as key} from '../../lib/constants.ts';
+import {key, mobile} from './request.mjs';
 
 const swipe = {
   actions: [
@@ -98,8 +98,8 @@ export async function exercise(call, row, instance) {
       return await lookup(cmd, row);
     }
     if (socket) {
-      assert.equal(await cmd('/appium/device/current_package'), 'dev.example.simcheck');
-      assert.equal(await cmd('/appium/device/current_activity'), 'dev.example.simcheck.MainActivity');
+      assert.equal(await mobile(cmd, 'getCurrentPackage'), 'dev.example.simcheck');
+      assert.equal(await mobile(cmd, 'getCurrentActivity'), '.MainActivity');
     }
     await measure('total', async () => {
       const xml = await measure('source', () => cmd('/source'));

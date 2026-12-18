@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
-import {key, request} from './request.mjs';
+import {key, mobile, request} from './request.mjs';
 
 const common = JSON.parse(process.env.APPIUM_CAPS);
 const pkg = 'dev.example.simcheck';
 let path = '';
 const call = (route, body, method) => request(path + route, body, method);
 const app = (command) => call('/appium/device/' + command, {appId: pkg});
-const activity = () => call('/appium/device/current_activity');
+const activity = () => mobile(call, 'getCurrentActivity');
 for (const [name, options] of Object.entries({
   seed: {noReset: true},
   keep: {noReset: true},
