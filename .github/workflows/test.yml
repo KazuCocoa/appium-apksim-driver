@@ -4,15 +4,25 @@ permissions:
   contents: read
 jobs:
   test:
-    name: ${{ matrix.driver }}
+    name: ${{ matrix.driver }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        driver: [ApkSim, UiAutomator2]
+        include:
+          - driver: ApkSim
+            os: ubuntu-24.04
+            platform: linux_x86_64
+            sha256: 9f1f16d70fb7b760920750161a51d2b91f82af6493b04b8c06c6cad938d7bd3d
+          - driver: ApkSim
+            os: macos-15
+            platform: darwin_arm64
+            sha256: 700b00634cbf14b0c86772df34000cb4d4f3737adb155b50475b6a98f65651d5
+          - driver: UiAutomator2
+            os: ubuntu-24.04
     env:
       AUTOMATION_NAME: ${{ matrix.driver }}
       APKSIM_APP: ${{ github.workspace }}/test/fixtures/compose/build/outputs/apk/debug/compose-check-debug.apk
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -47,16 +57,22 @@ jobs:
       - run: gem install appium_lib_core -v 14.5.1 --no-document
       - name: Set up Appium environment
         run: echo "APPIUM_HOME=$RUNNER_TEMP/appium-home" >> "$GITHUB_ENV"
-      - name: Install ApkSim on Appium 4
-        if: matrix.driver == 'ApkSim'
+      - name: Install Linux graphics libraries for headless WebView
+        if: matrix.platform == 'linux_x86_64'
         run: |
-          # Chromium initializes EGL even on a headless runner.
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
+      - name: Install ApkSim on Appium 4
+        if: matrix.driver == 'ApkSim'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          test "$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m)" = "$PLATFORM"
           ANDROID_CLI="$RUNNER_TEMP/android"
           echo "ANDROID_CLI=$ANDROID_CLI" >> "$GITHUB_ENV"
-          curl -fsSL --retry 3 https://dl.google.com/android/cli/1.1.17205650/linux_x86_64/android -o "$ANDROID_CLI"
-          echo "9f1f16d70fb7b760920750161a51d2b91f82af6493b04b8c06c6cad938d7bd3d  $ANDROID_CLI" | sha256sum --check
+          curl -fsSL --retry 3 "https://dl.google.com/android/cli/1.1.17205650/$PLATFORM/android" -o "$ANDROID_CLI"
+          echo "$SHA256  $ANDROID_CLI" | shasum -a 256 -c -
           chmod +x "$ANDROID_CLI"
           ANDROID_CLI_APKSIM=1 "$ANDROID_CLI" --no-metrics apksim -- version
           node node_modules/appium/index.js driver install --source=local "$PWD"

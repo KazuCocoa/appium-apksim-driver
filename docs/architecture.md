@@ -32,10 +32,10 @@ See [UiAutomator2 compatibility](compatibility.md) for portability and
 | Managed hybrid | Add `appium:apksimWebView` and an app with the test helper. | The driver owns the app process and bridge. Native commands remain available in `NATIVE_APP`. |
 | WebView runner | Use `appium:apksimWebViewRunner` with an installed package and a matching signed runner. | The driver owns the instrumentation process and bridge. Only the web context is available. |
 
-Managed launch requires Linux and the server feature
+Managed launch requires a host supported by `@appium/apksim` and the server feature
 `--allow-insecure apksim:apksim_launch`. The APK runs code on the host.
 Use trusted apps, restrict access to the server and assign a separate
-instance to each parallel session. See [server setup](../README.md#managed-sessions-on-linux).
+instance to each parallel session. See [server setup](../README.md#managed-sessions).
 
 ## Launch and shutdown
 
