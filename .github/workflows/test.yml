@@ -3,6 +3,25 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  windows:
+    name: Driver tests and registration (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Register the local driver with Appium 4
+        env:
+          APPIUM_HOME: ${{ runner.temp }}/appium-home
+        run: node node_modules/appium/index.js driver install --source=local "$PWD"
+
   test:
     name: ${{ matrix.driver }} (${{ matrix.os }})
     strategy:

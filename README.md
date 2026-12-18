@@ -2,8 +2,7 @@
 
 An experimental Appium 4 driver for Android CLI APK simulator instances.
 The driver connects to the simulator's local Unix socket.
-The protocol is undocumented. The tested combination is Android CLI 1.1.17205650,
-Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
+The socket protocol is undocumented.
 
 ## Documentation
 
@@ -11,6 +10,37 @@ Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 - [Architecture](docs/architecture.md) includes a [module responsibility guide](docs/architecture.md#module-responsibilities), session ownership and command flow.
 - [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
 - [Benchmark comparisons](docs/comparisons.md) cover screenshot and XPath latency, including measurement limits.
+
+## Requirements
+
+- **Host for ApkSim** — Linux x64 or macOS arm64 (Apple silicon). On macOS,
+  use a native arm64 Node.js installation. Check with `node -p "process.platform + ' ' + process.arch"`.
+  It should print `darwin arm64`.
+- **Runtime** — Appium 4.1.0 or later in the 4.x series and Node.js
+  22.22.2+ (22.x), 24.15+ (24.x) or 26+. CI uses Node.js 24.
+- **Simulator** — [Android CLI](https://developer.android.com/tools/agents/android-cli/download)
+  with the experimental ApkSim command. CI pins Android CLI 1.1.17205650.
+  Check the installed command with
+  `ANDROID_CLI_APKSIM=1 android --no-metrics apksim -- version`.
+
+On Windows, run Node.js, Appium and Android CLI together inside an x64 Linux
+distribution under WSL 2. Keep the simulator's home directory on the Linux
+filesystem. Native Windows can build, test and register the driver.
+Managed launches there raise `ApkSimEnvironmentError` before CLI discovery.
+
+## Test environments
+
+[GitHub Actions](.github/workflows/test.yml) runs these checks on pushes and pull requests.
+
+| Host | Coverage |
+| --- | --- |
+| macOS 15 arm64 | ApkSim on Appium 4.1.0, driver tests, Ruby Compose and WebView, hybrid and instrumentation checks |
+| Ubuntu 24.04 x64 | Same ApkSim coverage as macOS |
+| Ubuntu 24.04 x64 with Android Emulator API 35 | UiAutomator2 7.0.0 on Appium 3.4.2, shared Ruby Compose and WebView tests |
+| Windows Server 2025 x64 | Native TypeScript build, unit tests, unsupported-host error and local driver registration. Unix socket and launcher integration tests are skipped. |
+
+Local performance measurements used Ubuntu 24.04 x64 under WSL 2.
+The [benchmark results](docs/comparisons.md) apply to that environment.
 
 ## Install and run
 
@@ -21,7 +51,6 @@ With Appium 4 available on PATH, install the driver and its npm dependencies:
 
 ```sh
 npm ci
-npm run build
 npm test
 export APPIUM_HOME="$HOME/.appium-apksim"
 appium driver install --source=local "$PWD"
@@ -92,8 +121,29 @@ noReset session can still see the old data. Use noReset for installed split APKs
 
 ## TypeScript, Ruby and device commands
 
-The implementation and unit tests use strict TypeScript. Run `npm test` with
-Node.js 22.22.2+ (22.x), 24.15+ (24.x) or 26+. Rebuild after editing.
+The implementation and unit tests use strict TypeScript. Run `npm test` to
+rebuild the driver and run the unit tests after editing.
+
+### Build the Compose fixture on macOS or Linux
+
+To reproduce the ApkSim CI test locally, use JDK 21, Gradle 9.9.1, Ruby 3.3
+and the Android SDK command-line tools. Set `ANDROID_HOME` to the SDK
+directory. From the repository root, create the fixture's debug key once
+and build the APK.
+
+```sh
+sdkmanager "platforms;android-35" "platforms;android-37.0" "build-tools;36.0.0"
+mkdir -p .lab/build
+if [ ! -f .lab/build/test.keys ]; then
+  keytool -genkeypair -keystore .lab/build/test.keys -storepass android -keypass android \
+    -alias debug -keyalg RSA -dname CN=Test -validity 30
+fi
+gradle -p test/fixtures/compose assembleDebug
+```
+
+Start the [managed Appium server](#managed-sessions) using the same
+`APPIUM_HOME` as the driver installation. Run the Ruby example below
+from a separate terminal.
 
 ### Run the same Ruby test on both drivers
 
@@ -279,7 +329,7 @@ APKSIM_WEB_RUNNER=web-test node test/webview/smoke.mjs
 
 ### Run the shared Ruby WebView test
 
-All three [CI jobs](.github/workflows/test.yml) run [examples/webview.rb](examples/webview.rb) with
+The three [Android integration jobs](.github/workflows/test.yml) run [examples/webview.rb](examples/webview.rb) with
 `appium_lib_core` against the same hybrid fixture. Only the
 [capabilities](examples/android.rb) vary. The test enters the WebView,
 checks the title and source, finds elements by CSS and XPath, enters
@@ -392,9 +442,7 @@ Use explicit waits for changes to the app. The source is a subset of Android vie
 attributes. Element references use window and view paths plus identity attributes
 and a cache of 1,000 references or enough for the latest batch, whichever is larger. Find elements again after list recycling or layout changes.
 Multi-touch is unsupported. WebView modes are described above.
-Managed sessions use the host checks in `@appium/apksim` 1.2.0. We verified
-Compose and WebView on Linux x64 and macOS arm64 in GitHub Actions.
-On Windows, run both Appium and the CLI inside WSL 2.
+See [Requirements](#requirements) for supported hosts and Windows setup.
 
 ### Page source compatibility
 

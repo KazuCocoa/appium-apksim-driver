@@ -9,7 +9,8 @@ import {ApkSim, ApkSimEnvironmentError} from '@appium/apksim';
 import {launch, launchFailure} from '../lib/launch.js';
 
 test('reports unsupported hosts through @appium/apksim', async (t) => {
-  t.mock.method(ApkSim, 'isSupportedPlatform', () => false);
+  // Exercise the real host check on Windows. Simulate an unsupported host elsewhere.
+  if (process.platform !== 'win32') t.mock.method(ApkSim, 'isSupportedPlatform', () => false);
   await assert.rejects(launch({apksimInstance: 'demo', appPackage: 'demo'}), ApkSimEnvironmentError);
 });
 
