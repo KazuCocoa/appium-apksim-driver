@@ -41,12 +41,14 @@ const {sessionId} = await call('/session', {
 const cmd = (path, body) => call('/session/' + sessionId + path, body);
 const find = (using, value) => cmd('/element', {using, value});
 try {
-  let web;
-  for (let i = 0; i < 50 && !web; i++) {
-    web = (await cmd('/contexts')).find((name) => name.startsWith('WEBVIEW_'));
-    if (!web) await wait(100);
+  const web = 'WEBVIEW_dev.example.simcheck';
+  let contexts;
+  for (let i = 0; i < 150; i++) {
+    contexts = await cmd('/contexts');
+    if (contexts.includes(web)) break;
+    await wait(100);
   }
-  assert(web, 'WebView did not connect');
+  assert.deepEqual(contexts, runner ? [web] : ['NATIVE_APP', web]);
   await cmd('/context', {name: web});
   await cmd('/timeouts', {implicit: 5000});
   const field = await find('css selector', '#field');
@@ -103,7 +105,7 @@ try {
     await cmd('/context', {name: 'NATIVE_APP'});
     assert.match(await cmd('/source'), /android.webkit.WebView/);
   }
-  console.log('PASS', web);
+  console.log('PASS', runner ? 'instrumentation' : 'hybrid', web);
 } finally {
   await call('/session/' + sessionId, undefined, 'DELETE');
 }

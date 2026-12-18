@@ -221,7 +221,7 @@ ApkSim uses a Java bridge for WebView automation. See
 for the ChromeDriver connection tests and the limits of DevTools access.
 
 Use a managed session with `appium:apksimWebView` set to `true`.
-Include [ApkSimWebView.java](webview/ApkSimWebView.java) **only in the test
+Include [ApkSimWebView.java](android/webview/ApkSimWebView.java) **only in the test
 build**. Call `io.appium.apksim.ApkSimWebView.attach(view)` on the UI thread
 once for a JavaScript-enabled WebView. See [the example activity](test/fixtures/webview/MainActivity.java).
 The helper connects to a local abstract Unix socket with a per-launch token.
@@ -258,7 +258,7 @@ The provider install is necessary on the tested CLI build under instrumentation.
 
 ```sh
 export ANDROID_CLI_APKSIM=1 DROIDSIM_WEBVIEW=1
-runner=$(bash webview/build-runner.sh dev.example.simcheck | tail -1)
+runner=$(bash android/webview/build-runner.sh dev.example.simcheck | tail -1)
 provider="$HOME/.android/cli/packs/1.1.17205650/apksim/lib/apksim/webview/webview.apk"
 for apk in "$APKSIM_APP" "$runner" "$provider"; do
   android --no-metrics apksim -- install --instance web-test "$apk"
@@ -273,6 +273,21 @@ with the helper import and attach call removed.
 
 ```sh
 APKSIM_WEB_RUNNER=web-test node test/webview/smoke.mjs
+```
+
+### Run both WebView tests
+
+The ApkSim CI job runs [the same smoke test](test/webview/smoke.mjs) twice.
+The hybrid test switches back to native UI. The instrumentation test uses a
+separately signed runner and verifies that only the WebView context is available.
+Both check DOM lookups, JavaScript execution, Unicode input and clicks.
+
+To reproduce this from the repository root, use the SDK and test signing
+variables above and start the managed Appium server with `DROIDSIM_WEBVIEW=1`.
+Set `WEBVIEW_PROVIDER` if your CLI pack stores `webview.apk` elsewhere.
+
+```sh
+bash test/webview/run.sh
 ```
 
 ## Appium MCP

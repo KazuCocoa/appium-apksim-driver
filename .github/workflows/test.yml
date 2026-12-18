@@ -50,6 +50,7 @@ jobs:
       - name: Install ApkSim on Appium 4
         if: matrix.driver == 'ApkSim'
         run: |
+          sdkmanager "platforms;android-35"
           ANDROID_CLI="$RUNNER_TEMP/android"
           echo "ANDROID_CLI=$ANDROID_CLI" >> "$GITHUB_ENV"
           curl -fsSL --retry 3 https://dl.google.com/android/cli/1.1.17205650/linux_x86_64/android -o "$ANDROID_CLI"
@@ -70,7 +71,7 @@ jobs:
           sdkmanager "emulator" "platform-tools" "$image"
           echo no | avdmanager create avd -n compose -k "$image" -d pixel_2
           echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
-      - name: Run shared Ruby test
+      - name: Run shared Ruby test and applicable WebView tests
         run: |
           args=(--address 127.0.0.1)
           if [[ "$AUTOMATION_NAME" == UiAutomator2 ]]; then
@@ -80,6 +81,7 @@ jobs:
             timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
             adb shell input keyevent 82
           else
+            export DROIDSIM_WEBVIEW=1
             args+=(--allow-insecure apksim:apksim_launch)
           fi
           appium "${args[@]}" &
@@ -87,3 +89,7 @@ jobs:
           trap 'kill "$server" ${emulator:-} || true' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4723/status
           ruby examples/compose.rb
+          if [[ "$AUTOMATION_NAME" == ApkSim ]]; then
+            export TEST_KEYSTORE="$PWD/.lab/build/test.keys" TEST_STORE_PASS=android
+            bash test/webview/run.sh
+          fi
