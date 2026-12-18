@@ -146,6 +146,19 @@ The runner-only mode has no native control socket.
 
 See [WebView setup](../README.md#experimental-webview-support) for helper and signing requirements.
 
+### Why the WebView helper and runner use Java
+
+We chose Java to keep the bridge independent of the target app's Kotlin
+toolchain. The [APK build script](../android/webview/build-apk.sh) compiles
+the Java sources with `javac` against the Android SDK's `android.jar`, then
+uses Android SDK Build Tools to package and sign the APK. This build needs
+no Gradle or Kotlin compiler, and the bridge adds no `kotlin-stdlib` dependency
+to the app or the instrumentation APK.
+
+The [Compose test app](../test/fixtures/compose/build.gradle) uses Kotlin
+and Gradle to exercise a typical Jetpack Compose project. Those dependencies
+are confined to the fixture.
+
 ### Why the driver uses a Java bridge
 
 The driver uses `WebView.evaluateJavascript()` because ChromeDriver could
