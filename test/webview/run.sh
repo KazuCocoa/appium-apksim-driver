@@ -10,6 +10,10 @@ trap 'rm -rf "$out"' EXIT
 echo "Testing hybrid WebView with the in-app helper"
 bash "$src/build-apk.sh" "$out/hybrid.apk" "$fixture/AndroidManifest.xml" \
   "$fixture/MainActivity.java" "$src/ApkSimWebView.java"
+APKSIM_APP="$out/hybrid.apk" ruby examples/webview.rb
+if [[ "${AUTOMATION_NAME:-ApkSim}" != ApkSim ]]; then
+  exit 0
+fi
 node test/webview/smoke.mjs "$out/hybrid.apk"
 
 echo "Testing WebView instrumentation with a helper-free app"

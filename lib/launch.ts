@@ -2,10 +2,15 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {ApkSim} from '@appium/apksim';
+import {ApkSim, type StartAppOptions} from '@appium/apksim';
 
-import {CLI_TIMEOUT_MS, DEVICE_PROFILES, LAUNCH_COMMAND_TIMEOUT_MS, LAUNCH_TIMEOUT_MS} from './constants.js';
-import {startApp, type StartAppOptions} from './launcher.js';
+import {
+  CLI_TIMEOUT_MS,
+  DEVICE_PROFILES,
+  LAUNCH_COMMAND_TIMEOUT_MS,
+  LAUNCH_TIMEOUT_MS,
+  WEBVIEW_RUNNER,
+} from './constants.js';
 import {request, socketPath} from './socket.js';
 
 export interface LaunchOptions {
@@ -104,7 +109,7 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
     }
     const sim = await createSim(opts.apksimInstance);
     const isInstalled = async (appId: string) => (await sim.listPackages()).includes(appId);
-    const open = (options: StartAppOptions) => start(sim.instance, path, {...options, env}, connected);
+    const open = (options: StartAppOptions) => start(sim, path, {...options, env}, connected);
     let stop: (() => Promise<void>) | undefined;
     if (opts.autoLaunch === false) {
       if (!opts.appPackage) throw Error('autoLaunch=false requires appPackage');
@@ -153,11 +158,22 @@ async function ensureStopped(path: string) {
   }
 }
 
-async function start(instance: string, path: string, options: StartAppOptions, connected?: () => boolean) {
+async function start(sim: ApkSim, path: string, options: StartAppOptions, connected?: () => boolean) {
   await ensureStopped(path);
-  const run = await startApp(instance, options, !!connected);
+  let diagnostic = '';
+  const onStderrLine = (line: string) => {
+    diagnostic = (diagnostic + line + '\n').slice(-1000);
+  };
+  const run = connected
+    ? await sim.startInstrumentation({
+        component: WEBVIEW_RUNNER,
+        extras: {appPackage: options.appPackage!},
+        env: options.env,
+        onStderrLine,
+      })
+    : await sim.startApp({...options, onStderrLine});
   const stop = async (graceful = false) => {
-    if (graceful && run.isRunning) {
+    if (graceful && run.process.isRunning) {
       await request(path, 'quit', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => {});
       await Promise.race([run.exited, wait(LAUNCH_COMMAND_TIMEOUT_MS, null, {ref: false})]);
     }
@@ -166,7 +182,7 @@ async function start(instance: string, path: string, options: StartAppOptions, c
   try {
     const deadline = performance.now() + LAUNCH_TIMEOUT_MS;
     while (performance.now() < deadline) {
-      if (!run.isRunning) break;
+      if (!run.process.isRunning) break;
       if (connected) {
         if (connected()) return () => stop();
         await wait(50);
@@ -177,7 +193,7 @@ async function start(instance: string, path: string, options: StartAppOptions, c
         return () => stop(true);
       await wait(40);
     }
-    throw Error('Launch failed: ' + run.diagnostic);
+    throw Error('Launch failed: ' + diagnostic.trim());
   } catch (err) {
     await stop();
     throw err;

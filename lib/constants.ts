@@ -1,3 +1,4 @@
+export const WEBVIEW_RUNNER = 'io.appium.apksim.test/io.appium.apksim.WebViewRunner';
 export const NATIVE_CONTEXT = 'NATIVE_APP';
 export const WEBVIEW_PREFIX = 'WEBVIEW_';
 export const ELEMENT_KEY = 'element-6066-11e4-a52e-4f735466cecf';

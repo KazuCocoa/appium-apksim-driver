@@ -275,9 +275,27 @@ with the helper import and attach call removed.
 APKSIM_WEB_RUNNER=web-test node test/webview/smoke.mjs
 ```
 
-### Run both WebView tests
+### Run the shared Ruby WebView test
 
-The ApkSim CI job runs [the same smoke test](test/webview/smoke.mjs) twice.
+Both CI jobs run [examples/webview.rb](examples/webview.rb) with
+`appium_lib_core` against the same hybrid fixture. Only the
+[capabilities](examples/android.rb) vary. The test enters the WebView,
+checks the title and source, finds elements by CSS and XPath, enters
+Japanese text, clicks, clears the field and returns to the native context.
+
+Set `APKSIM_APP` to the hybrid APK on the Appium server. The test fixture
+enables WebView debugging for UiAutomator2. Use a compatible ChromeDriver
+on the server. CI enables `uiautomator2:chromedriver_autodownload` on its
+loopback-only Appium server.
+
+```sh
+ruby examples/webview.rb
+AUTOMATION_NAME=UiAutomator2 ANDROID_SERIAL=emulator-5554 ruby examples/webview.rb
+```
+
+### Build the fixture and run WebView tests
+
+After the Ruby test the ApkSim CI job runs [the Node smoke test](test/webview/smoke.mjs) twice.
 The hybrid test switches back to native UI. The instrumentation test uses a
 separately signed runner and verifies that only the WebView context is available.
 Both check DOM lookups, JavaScript execution, Unicode input and clicks.

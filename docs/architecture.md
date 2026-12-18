@@ -40,10 +40,10 @@ instance to each parallel session. See [server setup](../README.md#managed-sessi
 ## Launch and shutdown
 
 In a [managed session](../lib/launch.ts), the driver uses `@appium/apksim`
-from npm for CLI checks, installation and package queries. The
-[local launcher](../lib/launcher.ts) starts the APK, installed package or
-WebView runner and owns its process group. Version 1.1.0 of the npm package
-lacks app launch and per-process environment overrides.
+1.2.0 or later for CLI checks, installation, package queries and process
+management. It calls `startApp()` for APKs and installed packages and
+`startInstrumentation()` for the WebView runner. Both receive bridge
+credentials through the child environment when needed.
 The driver waits for a window with a root view and checks the requested
 activity. For a graceful stop it sends `quit` over the control socket before
 using the process handle for cleanup. Restarting the app starts another process.

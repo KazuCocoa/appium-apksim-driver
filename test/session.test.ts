@@ -3,7 +3,6 @@ import {resolve} from 'node:path';
 import {test} from 'node:test';
 
 import {ApkSimDriver} from '../lib/driver.js';
-import {launchArgs} from '../lib/launcher.js';
 import {appOptions} from '../lib/launch.js';
 
 const appPackage = 'dev.example.demo';
@@ -13,15 +12,7 @@ const app = resolve('my app.apk');
 for (const target of [{app: resolve("O'Brien $HOME & my app.apk")}, {appPackage}]) {
   test('launches ' + Object.keys(target)[0] + ' without wiping the instance', () => {
     const options = appOptions({...target, apksimInstance});
-    assert.deepEqual(launchArgs(apksimInstance, options, false), [
-      '--no-metrics',
-      'apksim',
-      '--',
-      ...(target.app ? [target.app] : ['run', appPackage]),
-      '--instance',
-      apksimInstance,
-      '--headless',
-    ]);
+    assert.deepEqual(options, {...target, appActivity: undefined, profile: undefined});
   });
 }
 for (const invalid of [
@@ -209,31 +200,7 @@ test('passes the activity and profile as separate arguments', () => {
     appActivity: '.Main$Nested',
     apksimProfile: 'tablet',
   });
-  assert.deepEqual(launchArgs(apksimInstance, options, false).slice(-4), [
-    '--activity',
-    '.Main$Nested',
-    '--profile',
-    'tablet',
-  ]);
-});
-
-test('keeps WebView credentials out of the instrumentation arguments', () => {
-  const options = {appPackage, env: {APKSIM_WEB_TOKEN: 'test-token'}};
-  assert.deepEqual(launchArgs(apksimInstance, options, true), [
-    '--no-metrics',
-    'apksim',
-    '--',
-    'am',
-    '--instance',
-    apksimInstance,
-    'instrument',
-    '-w',
-    '-r',
-    '-e',
-    'appPackage',
-    appPackage,
-    'io.appium.apksim.test/io.appium.apksim.WebViewRunner',
-  ]);
+  assert.deepEqual(options, {appPackage, appActivity: '.Main$Nested', profile: 'tablet'});
 });
 
 test('keeps references distinct when multiple windows share a title', async () => {

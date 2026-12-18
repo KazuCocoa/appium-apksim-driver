@@ -9,6 +9,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        WebView.setWebContentsDebuggingEnabled(true);
         WebView view = new WebView(this);
         setContentView(view);
         view.getSettings().setJavaScriptEnabled(true);
