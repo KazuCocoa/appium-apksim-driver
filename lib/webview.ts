@@ -16,7 +16,8 @@ const {errors} = api;
 
 // Only the managed test process receives the credential. Never expose a TCP port.
 export async function openBridge() {
-  const name = 'apksim-' + randomUUID();
+  // Darwin lacks Linux's abstract socket namespace. Keep the path below sun_path's limit.
+  const name = (process.platform === 'darwin' ? '/tmp/' : '') + 'apksim-' + randomUUID();
   const token = randomUUID();
   const clients = new Set<import('node:net').Socket>();
   let current: {socket: import('node:net').Socket; lines: ReturnType<typeof createInterface>} | undefined;
@@ -36,7 +37,7 @@ export async function openBridge() {
       current = {socket, lines};
     });
   });
-  server.listen('\0' + name);
+  server.listen(name.startsWith('/') ? name : '\0' + name);
   await once(server, 'listening');
   return {
     env: {APKSIM_WEB_SOCKET: name, APKSIM_WEB_TOKEN: token},

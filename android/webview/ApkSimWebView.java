@@ -18,7 +18,9 @@ public final class ApkSimWebView {
         if (name == null || token == null) return;
         new Thread(() -> {
             try (LocalSocket socket = new LocalSocket()) {
-                socket.connect(new LocalSocketAddress(name));
+                LocalSocketAddress.Namespace namespace = name.startsWith("/")
+                        ? LocalSocketAddress.Namespace.FILESYSTEM : LocalSocketAddress.Namespace.ABSTRACT;
+                socket.connect(new LocalSocketAddress(name, namespace));
                 BufferedReader input = new BufferedReader(new InputStreamReader(
                         socket.getInputStream(), StandardCharsets.UTF_8));
                 PrintWriter output = new PrintWriter(new OutputStreamWriter(

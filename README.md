@@ -224,7 +224,8 @@ Use a managed session with `appium:apksimWebView` set to `true`.
 Include [ApkSimWebView.java](android/webview/ApkSimWebView.java) **only in the test
 build**. Call `io.appium.apksim.ApkSimWebView.attach(view)` on the UI thread
 once for a JavaScript-enabled WebView. See [the example activity](test/fixtures/webview/MainActivity.java).
-The helper connects to a local abstract Unix socket with a per-launch token.
+The helper authenticates with a token over a local Unix socket. Linux uses an
+abstract socket and macOS uses a randomly named socket under `/tmp`.
 It allows Appium to execute scripts in the page. Do not ship it in production.
 
 Poll contexts for `WEBVIEW_<package>` and switch back with `NATIVE_APP`.
