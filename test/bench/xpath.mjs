@@ -3,7 +3,23 @@ import {createHash} from 'node:crypto';
 
 import {DOMParser} from '@xmldom/xmldom';
 
-import {ELEMENT_KEY as key} from '../../lib/constants.ts';
+import {key} from '../request.mjs';
+
+// Measure the first request in this block separately from the repeated requests.
+export async function measureLookups(row, name, lookup, verify) {
+  const firstStart = performance.now();
+  const first = await lookup();
+  row[name + 'FirstMs'] = +(performance.now() - firstStart).toFixed(3);
+  await verify(first);
+
+  const count = 20;
+  const start = performance.now();
+  for (let i = 0; i < count; i++) {
+    const result = await lookup();
+    if (Array.isArray(first)) assert.equal(result.length, first.length);
+  }
+  row[name] = +((performance.now() - start) / count).toFixed(3);
+}
 
 export async function compareXPath(cmd, row) {
   const find = async (value, using = 'xpath') => {
@@ -49,14 +65,15 @@ export async function compareXPath(cmd, row) {
         ['contains', '//android.widget.TextView[contains(@text,"Row 3")]'],
         ['matches', '//android.widget.TextView[matches(@text,"^Row 3$")]'],
       ];
-  const count = 20;
   for (let i = 0; i < row.index % cases.length; i++) cases.push(cases.shift());
   for (const [name, selector, using] of cases) {
-    const locate = () => find(selector, using);
-    const path = await locate();
-    assert.equal(await cmd(path + '/text'), files ? 'TestFolder002' : 'Row 3');
-    const start = performance.now();
-    for (let i = 0; i < count; i++) await locate();
-    row[name] = +((performance.now() - start) / count).toFixed(3);
+    await measureLookups(
+      row,
+      name,
+      () => find(selector, using),
+      async (path) => {
+        assert.equal(await cmd(path + '/text'), files ? 'TestFolder002' : 'Row 3');
+      },
+    );
   }
 }

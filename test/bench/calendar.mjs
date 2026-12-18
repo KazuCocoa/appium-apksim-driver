@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {ELEMENT_KEY as key} from '../../lib/constants.ts';
+import {key} from '../request.mjs';
+import {measureLookups} from './xpath.mjs';
 
 const day = 'org.fossify.calendar:id/month_view_background';
 const queries = {
@@ -20,7 +21,7 @@ export async function calendar(cmd, row) {
     await cmd('/element/' + element[key] + '/click', {});
   };
   await wait(1000);
-  const dates = await find(queries.exact);
+  const dates = await cmd('/elements', {using: 'id', value: day});
   assert(dates.length >= 28);
   row.days = dates.length;
   row.first = await label(dates[0]);
@@ -28,12 +29,15 @@ export async function calendar(cmd, row) {
   const cases = Object.entries(queries);
   for (let i = 0; i < row.index % cases.length; i++) cases.push(cases.shift());
   for (const [name, query] of cases) {
-    const result = await find(query);
-    assert.equal(result.length, name === 'position' ? 1 : dates.length);
-    assert.equal(await label(result[0]), await label(dates[name === 'position' ? 14 : 0]));
-    const start = performance.now();
-    for (let i = 0; i < 20; i++) assert.equal((await find(query)).length, result.length);
-    row[name] = +((performance.now() - start) / 20).toFixed(3);
+    await measureLookups(
+      row,
+      name,
+      () => find(query),
+      async (result) => {
+        assert.equal(result.length, name === 'position' ? 1 : dates.length);
+        assert.equal(await label(result[0]), await label(dates[name === 'position' ? 14 : 0]));
+      },
+    );
   }
   row.changed = [];
   for (let i = 0; i < 6; i++) {
@@ -53,7 +57,7 @@ export async function calendar(cmd, row) {
     try {
       row.functions[query] = (await find(query)).length;
     } catch (err) {
-      if (!err.message.includes('invalid selector')) throw err;
+      if (err.code !== 'invalid selector') throw err;
       row.functions[query] = 'invalid selector';
     }
   }

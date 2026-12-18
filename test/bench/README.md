@@ -80,8 +80,16 @@ node test/bench/client-report.mjs ruby.jsonl node.jsonl
 ```sh
 APKSIM_BENCH=compat node test/bench/run.mjs 0 compat.jsonl
 APKSIM_BENCH=xpath node test/bench/run.mjs 3 xpath.jsonl socket tuned
+node test/bench/report.mjs xpath.jsonl
 APKSIM_BENCH=lookup node test/bench/run.mjs 6 lookup.jsonl socket tuned
 ```
+
+For Compose and Fossify XPath measurements, `exactFirstMs` records the first
+request for the exact selector in a block. `exact` records the mean of the
+next 20 requests in milliseconds. Other selectors follow the same convention.
+The first request can reuse a document built by an earlier selector, so it
+does not measure a cold start. Each trial uses the UA2 server adapter or the
+ApkSim driver on the same simulator platform.
 
 Set `APKSIM_SOURCE_DIR` to an empty directory to save XML. The compatibility
 checks assume a 1080 × 2400 display at 420 dpi. The adapter bypasses the
