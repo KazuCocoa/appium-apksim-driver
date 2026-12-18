@@ -424,7 +424,10 @@ export class ApkSimDriver extends DeviceDriver {
 
   async getElementRect(id: string) {
     if (this.context !== NATIVE_CONTEXT) return this.webElement('getElementRect', id);
-    const bounds = (await this.current(id)).bounds;
+    return this.elementRect(await this.current(id));
+  }
+
+  private elementRect({bounds}: Item) {
     if (!bounds) throw new errors.ElementNotInteractableError();
     const [x, y, right, bottom] = bounds;
     return {x, y, width: right - x, height: bottom - y};
@@ -494,13 +497,15 @@ export class ApkSimDriver extends DeviceDriver {
         continue;
       }
       const {touch, refreshSteps} = gesture;
-      const resolved = refreshSteps ? await this.resolveTouch(source, refreshSteps) : touch;
+      const resolved = refreshSteps ? this.resolveTouch(source, refreshSteps, await this.tree()) : touch;
       await this.touch(resolved);
     }
   }
 
   // Validate the entire sequence before sending any input.
   private async prepareGestures(source: Source) {
+    // No input or waits occur during validation. Resolve all origins against the same screen.
+    const tree = source.actions.some(isElementMove) ? await this.tree() : undefined;
     const gestures: Gesture[] = [];
     let steps: Step[] = [];
     for (const step of source.actions) {
@@ -510,7 +515,7 @@ export class ApkSimDriver extends DeviceDriver {
       }
       steps.push(step);
       if (step.type === 'pointerUp') {
-        const touch = await this.resolveTouch(source, steps);
+        const touch = this.resolveTouch(source, steps, tree);
         // The initial move happens before pointerDown. Wait before refreshing element bounds.
         if (touch.start.duration) gestures.push(touch.start.duration);
         const refreshSteps = gestures.length > 0 && steps.some(isElementMove) ? steps : undefined;
@@ -522,10 +527,10 @@ export class ApkSimDriver extends DeviceDriver {
     return gestures;
   }
 
-  private async resolveTouch(source: Source, steps: Step[]) {
+  private resolveTouch(source: Source, steps: Step[], tree: Tree | undefined) {
     const actions = [];
     for (const step of steps) {
-      if (!isElementMove(step)) {
+      if (!tree || !isElementMove(step)) {
         actions.push(step);
         continue;
       }
@@ -533,7 +538,7 @@ export class ApkSimDriver extends DeviceDriver {
       if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) {
         throw new errors.InvalidArgumentError('Expected integer offsets from the element center');
       }
-      const rect = await this.getElementRect(step.origin[ELEMENT_KEY]);
+      const rect = this.elementRect(this.resolve(tree, step.origin[ELEMENT_KEY]));
       actions.push({
         ...step,
         origin: 'viewport',

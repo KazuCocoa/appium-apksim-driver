@@ -246,6 +246,43 @@ for (const source of [
   });
 }
 
+for (const delay of [0, 5]) {
+  test('shares a snapshot across swipe endpoints with initial delay ' + delay, async () => {
+    const {driver, commands} = simulator({
+      'dump-views': {
+        windows: [
+          {
+            root: {
+              class: 'List',
+              children: ['from', 'to'].map((id, i) => ({
+                class: 'Button',
+                id,
+                bounds: [0, 40 * i, 20, 40 * i + 20],
+              })),
+            },
+          },
+        ],
+      },
+    });
+    const [from, to] = await driver.findElOrEls('class name', 'Button', true);
+    commands.length = 0;
+    await driver.performActions([
+      {
+        type: 'pointer',
+        parameters: {pointerType: 'touch'},
+        actions: [
+          {type: 'pointerMove', origin: from, duration: delay},
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', origin: to, duration: 100},
+          {type: 'pointerUp', button: 0},
+        ],
+      },
+    ]);
+    const reads = delay ? ['dump-views', 'dump-views'] : ['dump-views'];
+    assert.deepEqual(commands, [...reads, 'input swipe 10 10 10 50 100']);
+  });
+}
+
 test('rechecks the origin after the initial move duration, before touching the screen', async () => {
   const {driver, commands} = simulator();
   const button = {class: 'Button', id: 'save', bounds: [0, 0, 20, 20]};
@@ -271,8 +308,10 @@ test('rechecks the origin after the initial move duration, before touching the s
 for (const change of ['moved', 'replaced']) {
   test('rechecks a ' + change + ' element before the next tap in one action sequence', async () => {
     const {driver, commands} = simulator();
-    driver.tree = async () =>
-      snapshot({
+    let reads = 0;
+    driver.tree = async () => {
+      reads++;
+      return snapshot({
         windows: [
           {
             root: {
@@ -283,7 +322,9 @@ for (const change of ['moved', 'replaced']) {
           },
         ],
       });
+    };
     const origin = await driver.findElOrEls('id', 'save', false);
+    reads = 0;
     const tap = [
       {type: 'pointerMove', origin, x: 0, y: 0},
       {type: 'pointerDown', button: 0},
@@ -299,6 +340,7 @@ for (const change of ['moved', 'replaced']) {
       await result;
       assert.deepEqual(commands, ['input tap 10 10', 'input tap 40 50']);
     }
+    assert.equal(reads, 2);
   });
 }
 

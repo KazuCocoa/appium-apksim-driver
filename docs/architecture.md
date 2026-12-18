@@ -126,6 +126,11 @@ byte-identical snapshot can reuse the parsed tree, XML and XPath document.
 ID and class lookups scan the tree directly. General XPath expressions use
 `fontoxpath`. Only the last eligible document-wide query can reuse its result.
 
+For a W3C touch sequence, the driver validates all element origins against
+one snapshot before sending input. It refreshes the snapshot for each
+element-based gesture after a pause, an initial move delay or a previous
+gesture. Viewport-only gestures need no view dump.
+
 The driver caches 1,000 native element references and expands the cache for larger result sets. References include a
 window and view path plus identity attributes. Recycled rows with identical
 attributes can be ambiguous. Find elements again after scrolling or restarting.

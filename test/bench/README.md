@@ -169,3 +169,23 @@ JS
 Before comparing timings, check `bounds`, `items` and `namesHash` in every
 block. The hash covers the ordered item labels from the XML. Each block also
 checks that the number of labels matches the live XPath result count.
+
+## View dump cost
+
+Use a running Linux ApkSim instance with a stationary screen and at least
+two visible text elements. Build the current driver and keep the previous
+build in a separate directory with its dependencies available.
+
+```sh
+node test/bench/dump-cost.mjs "$INSTANCE"
+node test/bench/dump-actions.mjs "$INSTANCE" /path/to/previous/build/lib/driver.js
+```
+
+The first script compares live requests with local socket replay and times
+JSON parsing and tree construction separately. Replay is a reference cost,
+not an exact measure of the simulator's transfer time.
+
+The second alternates builds on the same screen and checks that both resolve
+the same swipe coordinates. It reports dump count, payload bytes and time
+to prepare a two-element swipe (six warmups, 30 measured pairs). It stops
+before dispatching input, so the requested swipe duration is excluded.
