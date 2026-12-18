@@ -83,7 +83,8 @@ CLI 1.1.17205650, API 37 and WSL 2. These are functional checks. The
 | Orientation, window size, keyboard, alerts and logcat | Partial | Profile limits apply. Keyboard visibility reflects the IME request. Alert handling uses framework IDs. Logcat reads at most 500 lines per request. |
 | Settings | Partial | `enableMultiWindows` controls native window inclusion. Do not assume UA2-specific idle or XPath settings apply. |
 | Native `mobile: getCurrentActivity` and `mobile: getCurrentPackage` | Matched | The [Ruby test](../examples/compose.rb) uses both through `appium_lib_core`. The space after the prefix is optional. |
-| `-android uiautomator` and other `mobile:` extensions | Unsupported | Prefer IDs, XPath and W3C actions for shared tests. |
+| `-android …` locators, including `-android uiautomator` | Unsupported by design | Use [portable native locators](design-principles.md#keep-locators-portable) across drivers. |
+| Other `mobile:` commands | Unsupported | Prefer WebDriver commands and W3C actions for shared tests. |
 | WebView contexts | Partial | A helper in the app or a signed runner is required. The runner has no native context. See [WebView setup](../README.md#experimental-webview-support). |
 
 ## Recheck compatibility

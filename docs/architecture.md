@@ -19,7 +19,8 @@ flowchart TD
     Helper -->|JavaScript| Web[Android WebView]
 ```
 
-See [UiAutomator2 compatibility](compatibility.md) for portability and
+See [design principles](design-principles.md) for implementation decisions,
+[UiAutomator2 compatibility](compatibility.md) for portability and
 [benchmark comparisons](comparisons.md) for the separate UA2 test configurations.
 
 ## Module responsibilities
