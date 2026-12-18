@@ -163,10 +163,34 @@ for (const query of [
   });
 }
 
+test('an unknown locator cannot fall through to accessibility ID', async () => {
+  const {driver, row} = fixture();
+  row.desc = 'save';
+  const tree = await driver.tree();
+  assert.equal(locate(tree, 'accessibility id', 'save').length, 1);
+  assert.throws(() => locate(tree, '-android uiautomator', 'save'), {name: 'InvalidSelectorError'});
+});
+
+test('literal Compose tags and qualified resource IDs remain distinct', async () => {
+  const {driver, row, root} = fixture();
+  delete row.id;
+  row.testTag = 'editor';
+  const qualified = 'com.example:id/editor';
+  root.children!.push({class: row.class, resourceId: qualified});
+  const tree = await driver.tree();
+  for (const id of ['editor', qualified]) {
+    assert.deepEqual(
+      locate(tree, 'id', id).map((item) => item.id),
+      [id],
+    );
+  }
+  assert.deepEqual(locate(tree, 'id', ''), []);
+});
+
 test('invalid XPath fails immediately', async () => {
   const {driver} = fixture();
   driver.implicitWaitMs = 500;
-  for (const query of ['//*[', 'count(//*)', '//@text']) {
+  for (const query of ['//*[', 'count(//*)', '//@text', '//*[@-bad="x"]']) {
     await assert.rejects(driver.findElOrEls('xpath', query, true), {name: 'InvalidSelectorError'});
   }
 });

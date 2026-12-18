@@ -474,6 +474,9 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async performActions(actions: Source[]) {
+    if (this.context !== NATIVE_CONTEXT) {
+      throw new errors.UnsupportedOperationError('W3C actions require the native context');
+    }
     const source = Array.isArray(actions) && actions.length === 1 ? actions[0] : undefined;
     if (!source || !Array.isArray(source.actions) || source.actions.some((step) => !step?.type))
       throw new errors.InvalidArgumentError('Expected one input source with valid actions');
@@ -508,7 +511,8 @@ export class ApkSimDriver extends DeviceDriver {
       steps.push(step);
       if (step.type === 'pointerUp') {
         const touch = await this.resolveTouch(source, steps);
-        // Earlier gestures or pauses can move or invalidate an element.
+        // The initial move happens before pointerDown. Wait before refreshing element bounds.
+        if (touch.start.duration) gestures.push(touch.start.duration);
         const refreshSteps = gestures.length > 0 && steps.some(isElementMove) ? steps : undefined;
         gestures.push({touch, refreshSteps});
         steps = [];
@@ -525,20 +529,22 @@ export class ApkSimDriver extends DeviceDriver {
         actions.push(step);
         continue;
       }
-      if (this.context !== NATIVE_CONTEXT) throw new errors.UnsupportedOperationError();
+      const {x = 0, y = 0} = step;
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) {
+        throw new errors.InvalidArgumentError('Expected integer offsets from the element center');
+      }
       const rect = await this.getElementRect(step.origin[ELEMENT_KEY]);
       actions.push({
         ...step,
         origin: 'viewport',
-        x: Math.floor(rect.x + rect.width / 2) + (step.x ?? 0),
-        y: Math.floor(rect.y + rect.height / 2) + (step.y ?? 0),
+        x: Math.floor(rect.x + rect.width / 2) + x,
+        y: Math.floor(rect.y + rect.height / 2) + y,
       });
     }
     return parseTouch([{...source, actions}]);
   }
 
   async touch({start, path}: Touch) {
-    if (start.duration) await wait(start.duration);
     if (!path.length) {
       await this.command(`input tap ${start.x} ${start.y}`);
       return;

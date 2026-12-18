@@ -91,10 +91,39 @@ test('validates a complete multi-tap sequence before interacting', async () => {
   ];
   const actions = [...tap, {type: 'pause', duration: 0}, ...tap];
   const source = {type: 'pointer', parameters: {pointerType: 'touch'}, actions};
-  await assert.rejects(driver.performActions([{...source, actions: actions.slice(0, -1)}]));
+  const secondMove = tap.length + 1;
+  const invalidSequences = [
+    actions.slice(0, -1),
+    ...[{x: false}, {y: null}, {duration: null}].map((invalid) =>
+      actions.with(secondMove, {...tap[0], ...invalid} as never),
+    ),
+  ];
+  for (const sequence of invalidSequences) {
+    await assert.rejects(driver.performActions([{...source, actions: sequence}]), {
+      name: 'InvalidArgumentError',
+    });
+  }
   assert.equal(commands.length, 0);
   await driver.performActions([source]);
   assert.deepEqual(commands, ['input tap 14 22', 'input tap 14 22']);
+});
+
+test('a lost tap reply stops the sequence without retrying or sending the next tap', async () => {
+  const driver = new ApkSimDriver();
+  const commands: string[] = [];
+  const disconnected = Object.assign(new Error('lost reply'), {code: 'ECONNRESET'});
+  driver.command = async (line) => {
+    commands.push(line);
+    throw disconnected;
+  };
+  const tap = [
+    {type: 'pointerMove', x: 10, y: 20},
+    {type: 'pointerDown', button: 0},
+    {type: 'pointerUp', button: 0},
+  ];
+  const source = {type: 'pointer', parameters: {pointerType: 'touch'}, actions: [...tap, ...tap]};
+  await assert.rejects(driver.performActions([source]), disconnected);
+  assert.deepEqual(commands, ['input tap 10 20']);
 });
 
 test('only the active dialog can be accepted', async () => {
@@ -190,6 +219,54 @@ for (const source of [
     assert.deepEqual(commands, []);
   });
 }
+
+for (const source of [
+  {
+    type: 'key',
+    actions: [
+      {type: 'keyDown', value: 'a'},
+      {type: 'keyUp', value: 'a'},
+    ],
+  },
+  {
+    type: 'pointer',
+    parameters: {pointerType: 'touch'},
+    actions: [
+      {type: 'pointerMove', x: 10, y: 20},
+      {type: 'pointerDown', button: 0},
+      {type: 'pointerUp', button: 0},
+    ],
+  },
+]) {
+  test('never forwards WebView ' + source.type + ' actions to native input', async () => {
+    const {driver, commands} = simulator();
+    driver.context = 'WEBVIEW_demo';
+    await assert.rejects(driver.performActions([source]), {name: 'UnsupportedOperationError'});
+    assert.deepEqual(commands, []);
+  });
+}
+
+test('rechecks the origin after the initial move duration, before touching the screen', async () => {
+  const {driver, commands} = simulator();
+  const button = {class: 'Button', id: 'save', bounds: [0, 0, 20, 20]};
+  driver.tree = async () => snapshot({windows: [{root: button}]});
+  const origin = await driver.findElOrEls('id', 'save', false);
+  setTimeout(() => {
+    button.bounds = [30, 40, 50, 60];
+  }, 0);
+  await driver.performActions([
+    {
+      type: 'pointer',
+      parameters: {pointerType: 'touch'},
+      actions: [
+        {type: 'pointerMove', origin, duration: 10, x: 0, y: 0},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerUp', button: 0},
+      ],
+    },
+  ]);
+  assert.deepEqual(commands, ['input tap 40 50']);
+});
 
 for (const change of ['moved', 'replaced']) {
   test('rechecks a ' + change + ' element before the next tap in one action sequence', async () => {

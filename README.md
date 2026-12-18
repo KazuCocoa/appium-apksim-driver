@@ -366,6 +366,7 @@ commands are supported.
   BasicTextField. The driver focuses the field, checks its IME connection and sends
   a JSON-quoted string. Clear uses the reported text length around the cursor.
   Masked editors and active selections may behave differently.
+- W3C actions require `NATIVE_APP`. In a WebView, use element commands for clicks and text input.
 - W3C touch actions use one touch source and button 0. Start each gesture
   with a viewport or native element move, then press, move or pause as
   needed, and release. While pressed, `origin: "pointer"` adds offsets to the

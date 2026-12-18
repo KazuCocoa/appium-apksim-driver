@@ -44,6 +44,10 @@ try {
   assert.deepEqual(contexts, runner ? [web] : ['NATIVE_APP', web]);
   await cmd('/context', {name: web});
   await cmd('/timeouts', {implicit: 5000});
+  const keys = [{type: 'keyDown', value: 'a'}, {type: 'keyUp', value: 'a'}];
+  await assert.rejects(cmd('/actions', {actions: [{id: 'keys', type: 'key', actions: keys}]}), {
+    code: 'unsupported operation',
+  });
   const field = await find('css selector', '#field');
   const execute = (script) => cmd('/execute/sync', {script, args: []});
   for (const script of [

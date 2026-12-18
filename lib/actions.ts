@@ -35,11 +35,13 @@ export interface Touch {
 }
 
 export function isElementMove(step: Step): step is Step & {origin: Record<string, string>} {
-  return step.type === 'pointerMove' && typeof step.origin === 'object' && !!step.origin?.[ELEMENT_KEY];
+  if (step.type !== 'pointerMove' || typeof step.origin !== 'object') return false;
+  const id = step.origin?.[ELEMENT_KEY];
+  return typeof id === 'string' && id.length > 0;
 }
 
 export function durationOf(step: Step) {
-  const duration = step.duration ?? 0;
+  const {duration = 0} = step;
   if (!Number.isInteger(duration) || duration < 0 || duration > MAX_ACTION_DURATION_MS)
     throw new errors.InvalidArgumentError(`Expected a duration of 0–${MAX_ACTION_DURATION_MS} ms`);
   return duration;

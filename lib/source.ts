@@ -16,6 +16,7 @@ import {
   CLASS_NAMES,
   INVALID_XML,
   INVALID_XML_CHARS,
+  NATIVE_STRATEGIES,
   STABLE_XPATH_FUNCTIONS,
   XML_ENTITIES,
   XML_ESCAPES,
@@ -329,7 +330,7 @@ function locateByXPath(tree: Tree, selector: string, context?: Item) {
   if (context) return evaluateXPath(context, selector);
 
   // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
-  const exact = /^\/\/\*\[@([a-z-]+)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
+  const exact = /^\/\/\*\[@([a-z][a-z-]*)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
   if (exact) {
     const [, name, quoted, singleQuoted] = exact;
     return tree.all.filter((item) => xmlAttribute(item, name) === (quoted ?? singleQuoted));
@@ -347,6 +348,8 @@ function locateByXPath(tree: Tree, selector: string, context?: Item) {
 }
 
 export function locate(tree: Tree, strategy: string, selector: string, context?: Item) {
+  if (!NATIVE_STRATEGIES.includes(strategy)) throw new errors.InvalidSelectorError(strategy);
+  if (strategy === 'id' && !selector) return [];
   if (strategy === 'xpath') return locateByXPath(tree, selector, context);
 
   const prefix = context && context.path + '.';
