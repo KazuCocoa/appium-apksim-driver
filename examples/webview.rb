@@ -23,8 +23,7 @@ begin
     wait.until { driver.execute_script('return arguments[0].value', field) == '' }
   end
   raise 'Native context was not restored' unless driver.current_context == 'NATIVE_APP'
-
-  puts "PASS Ruby WebView #{web}"
 ensure
   driver.quit
 end
+puts "PASS Ruby WebView #{web}"

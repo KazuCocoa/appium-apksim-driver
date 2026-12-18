@@ -254,12 +254,12 @@ hybrid tests. The test manifest must name the target application ID.
 
 With Android SDK Platform 35, Build Tools 36.0.0 and the test signing credentials
 in `TEST_KEYSTORE` and `TEST_STORE_PASS`, run the following in Bash. Use a
-dedicated instance. The example application ID is `dev.example.simcheck`.
+dedicated instance. The example application ID is `dev.example.webcheck`.
 The provider install is necessary on the tested CLI build under instrumentation.
 
 ```sh
 export ANDROID_CLI_APKSIM=1 DROIDSIM_WEBVIEW=1
-runner=$(bash android/webview/build-runner.sh dev.example.simcheck | tail -1)
+runner=$(bash android/webview/build-runner.sh dev.example.webcheck | tail -1)
 provider="$HOME/.android/cli/packs/1.1.17205650/apksim/lib/apksim/webview/webview.apk"
 for apk in "$APKSIM_APP" "$runner" "$provider"; do
   android --no-metrics apksim -- install --instance web-test "$apk"
@@ -278,7 +278,7 @@ APKSIM_WEB_RUNNER=web-test node test/webview/smoke.mjs
 
 ### Run the shared Ruby WebView test
 
-Both CI jobs run [examples/webview.rb](examples/webview.rb) with
+All three [CI jobs](.github/workflows/test.yml) run [examples/webview.rb](examples/webview.rb) with
 `appium_lib_core` against the same hybrid fixture. Only the
 [capabilities](examples/android.rb) vary. The test enters the WebView,
 checks the title and source, finds elements by CSS and XPath, enters
@@ -296,7 +296,7 @@ AUTOMATION_NAME=UiAutomator2 ANDROID_SERIAL=emulator-5554 ruby examples/webview.
 
 ### Build the fixture and run WebView tests
 
-After the Ruby test the ApkSim CI job runs [the Node smoke test](test/webview/smoke.mjs) twice.
+After the Ruby test each ApkSim job runs [the Node smoke test](test/webview/smoke.mjs) twice.
 The hybrid test switches back to native UI. The instrumentation test uses a
 separately signed runner and verifies that only the WebView context is available.
 Both check DOM lookups, JavaScript execution, Unicode input and clicks.
@@ -391,7 +391,8 @@ attributes. Element references use window and view paths plus identity attribute
 and a cache of 1,000 references or enough for the latest batch, whichever is larger. Find elements again after list recycling or layout changes.
 Multi-touch is unsupported. WebView modes are described above.
 Managed sessions use the host checks in `@appium/apksim` 1.2.0. We verified
-Compose and WebView on Linux x64 and macOS arm64 in GitHub Actions. On Windows, run both Appium and the CLI inside WSL 2.
+Compose and WebView on Linux x64 and macOS arm64 in GitHub Actions.
+On Windows, run both Appium and the CLI inside WSL 2.
 
 ### Page source compatibility
 

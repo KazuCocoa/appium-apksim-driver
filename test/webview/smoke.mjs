@@ -6,6 +6,7 @@ import {createRequest, key} from '../request.mjs';
 import {prepare} from '../simulator.mjs';
 
 const call = createRequest(process.env.APPIUM_URL ?? 'http://127.0.0.1:4723', 60000);
+const appPackage = 'dev.example.webcheck';
 const runner = process.env.APKSIM_WEB_RUNNER;
 assert(runner || process.argv[2], 'Pass the test APK path');
 
@@ -19,7 +20,7 @@ const {sessionId} = await call('/session', {
       'appium:apksimInstance': runner || 'web-' + Date.now().toString(36),
       ...(runner
         ? {
-            'appium:appPackage': 'dev.example.simcheck',
+            'appium:appPackage': appPackage,
             'appium:apksimWebViewRunner': true,
           }
         : {
@@ -32,7 +33,7 @@ const {sessionId} = await call('/session', {
 });
 const cmd = (path, body) => call('/session/' + sessionId + path, body);
 const find = (using, value) => cmd('/element', {using, value});
-const web = 'WEBVIEW_dev.example.simcheck';
+const web = 'WEBVIEW_' + appPackage;
 try {
   let contexts;
   for (let i = 0; i < 150; i++) {

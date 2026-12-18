@@ -1,4 +1,4 @@
-package dev.example.simcheck;
+package dev.example.webcheck;
 
 import android.app.Activity;
 import android.os.Bundle;

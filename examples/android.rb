@@ -15,7 +15,6 @@ def start_android_driver(webview: false)
     caps['appium:apksimWebView'] = true if webview
     caps['appium:apksimInstance'] = "ruby-#{Process.pid}"
   when 'UiAutomator2'
-    caps['appium:enforceAppInstall'] = true if webview
     caps['appium:udid'] = ENV.fetch('ANDROID_SERIAL')
     caps['appium:settings[disableIdLocatorAutocompletion]'] = true
   else
