@@ -51,7 +51,7 @@ replace the UA2 serial with its ADB serial. The comparisons here used an emulato
 The shared tests used UiAutomator2 Driver 7.0.0 on Appium 3.4.2 with ADB
 and Android Emulator API 35, and ApkSim Driver on Appium 4.1.0 with Android
 CLI 1.1.17205650, API 37 and WSL 2. These are functional checks. The
-[UA2 performance experiments](comparisons.md) used different configurations.
+[XPath benchmarks](comparisons.md) used a separate UIA2 server adapter on ApkSim.
 
 ## Launch and lifecycle
 

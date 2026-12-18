@@ -10,3 +10,7 @@ fixture/.kotlin/
 fixture/local.properties
 
 /build/
+
+# Local benchmark output
+/*.jsonl
+/bench/*.jsonl

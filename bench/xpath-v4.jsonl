@@ -1,8 +1,0 @@
-{"index":0,"backend":"socket","id":5.615,"exact":4.378,"compound":4.071,"contains":3.747,"matches":4.969}
-{"index":0,"backend":"tuned","id":9.366,"exact":13.395,"compound":13.093,"contains":10.759,"matches":10.718}
-{"index":1,"backend":"tuned","exact":14.095,"compound":13.076,"contains":11.022,"matches":11.069,"id":6.486}
-{"index":1,"backend":"socket","exact":4.55,"compound":4.66,"contains":4.233,"matches":4.369,"id":3.206}
-{"index":2,"backend":"socket","compound":4.216,"contains":3.858,"matches":3.895,"id":3.2,"exact":2.704}
-{"index":2,"backend":"tuned","compound":13.014,"contains":11.459,"matches":10.856,"id":6.265,"exact":9.812}
-{"index":3,"backend":"tuned","contains":13.644,"matches":12.022,"id":6.856,"exact":11.236,"compound":10.793}
-{"index":3,"backend":"socket","contains":4.004,"matches":4.012,"id":3.234,"exact":2.798,"compound":2.723}

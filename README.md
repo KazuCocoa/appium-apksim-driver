@@ -9,7 +9,7 @@ Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 
 - [Architecture](docs/architecture.md) covers process ownership, native socket commands, element lookup and WebView routing.
 - [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
-- [Benchmark comparisons](docs/comparisons.md) separate runtime and automation backend measurements.
+- [Benchmark comparisons](docs/comparisons.md) explain the XPath measurements and their limits.
 
 ## Install and run
 
@@ -193,7 +193,7 @@ The test uses the list rectangle to accommodate different screen offsets.
   name such as `.activities.MainActivity`. Classes outside the package keep
   their full name.
 
-### App lifecycle comparison
+### App lifecycle checks
 
 Run `node bench/lifecycle.mjs` with the same APPIUM_CAPS examples above
 in place of `node bench/native-compat.mjs`. Use a new ApkSim instance name
@@ -202,16 +202,7 @@ clears and uninstalls the fixture. Add `"appium:forceAppLaunch":true` and
 `"appium:shouldTerminateApp":true` to its capabilities so each session starts
 a new process even when retaining data.
 
-The same five sessions produced these results on ApkSim API 37 (Appium 4.1.0)
-and Android Emulator API 35 (UiAutomator2 7.0.0, Appium 3.4.2).
-
-| Session | Observed on both |
-| --- | --- |
-| First launch | Opened `.LifecycleActivity` and changed the persistent counter from 0 to 1. |
-| Reopen with noReset | Counter went from 1 to 2. Terminate returned true, then false. The package remained installed in state 1. Activation opened `.MainActivity` in state 4. |
-| noReset false | Counter started at 0. |
-| fullReset true | Counter started at 0. |
-| autoLaunch false | Installed in state 1. Activation opened `.MainActivity` in state 4. |
+See [lifecycle compatibility](docs/compatibility.md#launch-and-lifecycle) for expected behavior.
 
 ## Native windows
 
@@ -368,7 +359,8 @@ expressions. Scoped searches and time-dependent queries are evaluated
 again. Native ID and class lookups do not require a DOM. Exact attribute XPath can also skip the DOM. Other native
 expressions use `fontoxpath`, including `matches()` with two arguments and
 `ends-with()`. Class names and supported functions can differ from UiAutomator2.
-See the [XPath comparisons](bench/README.md#native-xpath-on-fossify-apps).
+See the [XPath comparison](docs/comparisons.md).
+
 The driver clips child rectangles to visible parent bounds, filters empty
 Compose interop hosts and maps DecorView and AndroidComposeView to the widget
 classes seen in UI Automator. Package is derived from the window title when
@@ -376,54 +368,6 @@ possible. Missing Compose scrollability is inferred from child overflow.
 Focusable and long-clickable may also be inferred. These approximations can
 differ from Android accessibility semantics. Do not rely on absolute paths,
 drawing order, accessibility metadata or window IDs being identical.
-
-## XPath performance compared with UiAutomator2
-
-On a 1080 × 2400 ApkSim phone, repeated searches took 7.3–8.7 ms with
-this driver and 17.6–26.6 ms with UiAutomator2 Server 9.11.1 at
-`waitForIdleTimeout=0`. Each row reports milliseconds per Appium request.
-Lower is faster.
-
-| App and XPath | ApkSim | UA2 idle 0 | UA2 default |
-| --- | ---: | ---: | ---: |
-| File Manager, exact text | 7.77 | 17.61 | 17.67 |
-| File Manager, AND | 7.32 | 18.34 | 18.34 |
-| File Manager, contains() | 7.47 | 17.61 | 17.89 |
-| File Manager, matches() | 7.40 | 19.11 | 19.80 |
-| File Manager, position | 7.40 | 18.35 | 17.82 |
-| Calendar, exact resource ID | 8.57 | 21.14 | — |
-| Calendar, AND | 8.69 | 21.64 | — |
-| Calendar, contains() | 8.07 | 25.16 | — |
-| Calendar, matches() | 8.24 | 26.60 | — |
-| Calendar, position | 8.06 | 22.03 | — |
-| Calendar, first AND lookup after changing month | 14.34 | 24.61 | — |
-
-Both backends ran on ApkSim. A comparison adapter forwarded requests to
-the instrumented UA2 server over localhost. Measurements exclude ADB
-forwarding and session startup. Repeated searches use an unchanged screen.
-The final row measures the first lookup on a changed screen, after a
-700 ms settling interval. A dash means the configuration was not measured.
-
-See the [measurement protocol and samples](bench/README.md#uiautomator2-comparison-after-xpath-result-reuse)
-and the [Compose benchmarks](bench/README.md).
-
-### Tall File Manager screen
-
-At 720 × 8000 and 160 dpi, both backends showed the same 131 item names
-in the same order. The XML contained 700 views on ApkSim and 698 on UA2,
-excluding the hierarchy root. Times below are milliseconds per repeated
-single-element search for `TestFolder002`.
-
-| XPath | ApkSim | UA2 idle 0 | UA2 default |
-| --- | ---: | ---: | ---: |
-| Exact text | 29.37 | 97.06 | 100.76 |
-| AND | 29.05 | 103.18 | 102.62 |
-| contains() | 29.24 | 101.50 | 101.35 |
-| matches() | 29.79 | 105.65 | 106.25 |
-| Position | 30.38 | 101.94 | 104.45 |
-
-This stress test used a modified phone profile in an isolated copy of the
-ApkSim pack. See the [setup and limitations](bench/README.md#tall-screen-comparison).
 
 ## License
 
