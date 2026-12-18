@@ -4,7 +4,7 @@ import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {request, socketPath} from '../build/lib/socket.js';
+import {request, socketPath} from '../../build/lib/socket.js';
 import {exercise} from './flow.mjs';
 
 const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER} = process.env;

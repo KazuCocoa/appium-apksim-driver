@@ -4,7 +4,9 @@ import {appendFileSync, readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {availableParallelism, totalmem} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {request, socketPath} from '../build/lib/socket.js';
+import {request, socketPath} from '../../build/lib/socket.js';
+
+import {ELEMENT_KEY as key} from '../../lib/consts.ts';
 
 const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER, CLI} = process.env;
 const cli = ['--no-metrics', 'apksim', '--'];
@@ -100,7 +102,6 @@ function stats(groups, memory = false) {
 }
 
 const locators = {id: {using: 'id', value: 'editor'}, xpath: {using: 'xpath', value: '//*[@resource-id="status"]'}};
-const key = 'element-6066-11e4-a52e-4f735466cecf';
 async function workload(clients, groups, locator) {
   const before = stats(groups);
   const begin = now();

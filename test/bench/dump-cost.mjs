@@ -1,7 +1,7 @@
 import {createServer} from 'node:net';
 import {once} from 'node:events';
-import {request, socketPath} from '../build/lib/socket.js';
-import {snapshot} from '../build/lib/source.js';
+import {request, socketPath} from '../../build/lib/socket.js';
+import {snapshot} from '../../build/lib/source.js';
 
 const path = socketPath(process.argv[2]);
 const dump = await request(path, 'dump-views');

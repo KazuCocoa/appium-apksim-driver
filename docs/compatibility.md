@@ -88,8 +88,8 @@ CLI 1.1.17205650, API 37 and WSL 2. These are functional checks. The
 
 ## Recheck compatibility
 
-Run [native-compat.mjs](../bench/native-compat.mjs) and
-[lifecycle.mjs](../bench/lifecycle.mjs) against both servers using the
+Run [native-compat.mjs](../test/bench/native-compat.mjs) and
+[lifecycle.mjs](../test/bench/lifecycle.mjs) against both servers using the
 [fixture instructions](../README.md#sharing-a-native-test-with-uiautomator2).
 The lifecycle test needs a fresh instance and a disposable emulator. It
 clears and uninstalls the fixture on UA2. Use the same assertions for both

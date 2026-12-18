@@ -1,16 +1,16 @@
 node_modules/
-fixture/.gradle/
-fixture/build/
+test/fixtures/compose/.gradle/
+test/fixtures/compose/build/
 *.tgz
-fixture/.kotlin/
+test/fixtures/compose/.kotlin/
 .lab/
 *.keys
 *.keystore
 *.apk
-fixture/local.properties
+test/fixtures/compose/local.properties
 
 /build/
 
 # Local benchmark output
 /*.jsonl
-/bench/*.jsonl
+/test/bench/*.jsonl

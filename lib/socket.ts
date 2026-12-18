@@ -2,6 +2,8 @@ import {connect} from 'node:net';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
+import {MAX_RESPONSE_BYTES, SOCKET_TIMEOUT_MS} from './consts.js';
+
 export function socketPath(instance: unknown) {
   if (typeof instance !== 'string' || !/^[a-zA-Z0-9_][\w.-]*$/.test(instance))
     throw Error('Invalid instance name');
@@ -19,7 +21,7 @@ export function decode(frame: Buffer) {
 }
 
 // The simulator consumes one command per connection and replies after FIN.
-export async function request(path: string, command: string, timeout = 10000) {
+export async function request(path: string, command: string, timeout = SOCKET_TIMEOUT_MS) {
   if (/[\r\n\0]/.test(command)) throw Error('Expected a single command');
   const socket = connect(path);
   const deadline = setTimeout(() => socket.destroy(Error('Socket deadline exceeded')), timeout);
@@ -29,7 +31,7 @@ export async function request(path: string, command: string, timeout = 10000) {
     socket.end(command + '\n');
     for await (const chunk of socket) {
       size += chunk.length;
-      if (size > 32 * 1024 * 1024) throw Error('Oversized simulator response');
+      if (size > MAX_RESPONSE_BYTES) throw Error('Oversized simulator response');
       chunks.push(chunk);
     }
     return decode(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, size));

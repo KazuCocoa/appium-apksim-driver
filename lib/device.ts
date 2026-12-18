@@ -2,34 +2,26 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 import * as api from 'appium/driver.js';
 
+import {
+  CAPABILITY_CONSTRAINTS,
+  LOGCAT_LINES,
+  MAX_WINDOW_DIMENSION,
+  NATIVE_CONTEXT,
+  SENSOR_POSES,
+} from './consts.js';
 import {focusedWindow, type Item, type Tree} from './source.js';
 import type {launch} from './launch.js';
-export const constraints = {
-  apksimInstance: {presence: true, isString: true},
-  appPackage: {isString: true},
-  appActivity: {isString: true},
-  appWaitPackage: {isString: true},
-  appWaitActivity: {isString: true},
-  appWaitDuration: {isNumber: true},
-  autoLaunch: {isBoolean: true},
-  apksimProfile: {isString: true},
-  apksimNightMode: {isBoolean: true},
-  apksimSensorPose: {isString: true},
-  apksimWebViewRunner: {isBoolean: true},
-  apksimWebView: {isBoolean: true},
-} as const;
 
 const {BaseDriver, errors} = api;
-const poses = ['portrait', 'reverse-portrait', 'landscape', 'reverse-landscape', 'flat', 'face-down'];
 
-export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
-  desiredCapConstraints = constraints;
+export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAINTS> {
+  desiredCapConstraints = CAPABILITY_CONSTRAINTS;
   process?: Awaited<ReturnType<typeof launch>>;
   packageName?: string;
   lastLogLines?: string[];
   lastDump?: Buffer;
   lastTree?: Tree;
-  context = 'NATIVE_APP';
+  context = NATIVE_CONTEXT;
   refs = new Map<string, {path: string; identity: string}>();
   idsByPath = new Map<string, string>();
 
@@ -53,7 +45,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
       await this.waitForWindow();
     }
     if (pose) {
-      if (!poses.includes(pose)) throw new errors.InvalidArgumentError('Unknown sensor pose');
+      if (!SENSOR_POSES.includes(pose)) throw new errors.InvalidArgumentError('Unknown sensor pose');
       await this.command('sensor pose ' + pose);
     }
   }
@@ -87,9 +79,11 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
   async setWindowRect(x: number, y: number, width: number, height: number) {
     if (
       [x, y].some((v) => v != null && v !== 0) ||
-      ![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096)
+      ![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= MAX_WINDOW_DIMENSION)
     ) {
-      throw new errors.InvalidArgumentError('Expected origin (0, 0) and width/height from 1 to 4096');
+      throw new errors.InvalidArgumentError(
+        `Expected origin (0, 0) and width/height from 1 to ${MAX_WINDOW_DIMENSION}`,
+      );
     }
     await this.command('resize ' + width + ' ' + height);
     return this.getWindowRect();
@@ -116,7 +110,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
   }
 
   async alert() {
-    if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
+    if (this.context !== NATIVE_CONTEXT) throw new errors.UnsupportedOperationError();
     const tree = await this.tree();
     const controls = new Map(
       tree.all.filter((item) => item.path.startsWith(tree.activePath + '.')).map((item) => [item.id, item]),
@@ -158,7 +152,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
 
   async getLog(type: string) {
     if (type !== 'logcat') throw new errors.InvalidArgumentError('Only logcat is supported');
-    const lines = (await this.command('logcat -t 500')).toString().split(/\r?\n/).filter(Boolean);
+    const lines = (await this.command(`logcat -t ${LOGCAT_LINES}`)).toString().split(/\r?\n/).filter(Boolean);
     const previous = this.lastLogLines ?? [];
     this.lastLogLines = lines;
     // A repeated message is not a unique cursor. Match the overlap of the two log buffers.
@@ -201,7 +195,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
     if (activate === running) return false;
     this.resetElements();
     this.lastLogLines = undefined;
-    await this.setContext('NATIVE_APP');
+    await this.setContext(NATIVE_CONTEXT);
     if (activate) {
       await this.process.restart();
       try {

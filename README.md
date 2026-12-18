@@ -104,7 +104,7 @@ server**. Both runs reset the fixture's data.
 
 ```sh
 gem install appium_lib_core -v 14.5.1 --no-document
-export APKSIM_APP="$PWD/fixture/build/outputs/apk/debug/compose-check-debug.apk"
+export APKSIM_APP="$PWD/test/fixtures/compose/build/outputs/apk/debug/compose-check-debug.apk"
 
 # Managed ApkSim session
 ruby examples/compose.rb
@@ -160,7 +160,7 @@ For shared tests, set `appium:settings[disableIdLocatorAutocompletion]` to
 
 ## Sharing a native test with UiAutomator2
 
-[The Compose compatibility test](bench/native-compat.mjs) sends the same
+[The Compose compatibility test](test/bench/native-compat.mjs) sends the same
 WebDriver requests to either backend. Build the Compose fixture, start the
 corresponding server and set `APPIUM_URL` if it is not on localhost:4723.
 Use a dedicated test device. Both sessions request a clean app start.
@@ -168,13 +168,13 @@ Use a dedicated test device. Both sessions request a clean app start.
 For ApkSim, enable managed launch as above and pass the server-side APK path.
 
 ```sh
-APPIUM_CAPS='{"platformName":"Android","appium:automationName":"ApkSim","appium:app":"/path/to/compose-check-debug.apk","appium:apksimInstance":"compat","appium:noReset":false}' node bench/native-compat.mjs
+APPIUM_CAPS='{"platformName":"Android","appium:automationName":"ApkSim","appium:app":"/path/to/compose-check-debug.apk","appium:apksimInstance":"compat","appium:noReset":false}' node test/bench/native-compat.mjs
 ```
 
 For UiAutomator2, replace the serial and APK path with the ones on its host.
 
 ```sh
-APPIUM_CAPS='{"platformName":"Android","appium:automationName":"UiAutomator2","appium:app":"/path/to/compose-check-debug.apk","appium:udid":"emulator-5582","appium:noReset":false,"appium:settings[disableIdLocatorAutocompletion]":true}' node bench/native-compat.mjs
+APPIUM_CAPS='{"platformName":"Android","appium:automationName":"UiAutomator2","appium:app":"/path/to/compose-check-debug.apk","appium:udid":"emulator-5582","appium:noReset":false,"appium:settings[disableIdLocatorAutocompletion]":true}' node test/bench/native-compat.mjs
 ```
 
 The test checks native attributes, activity and package names, Unicode input,
@@ -195,8 +195,8 @@ The test uses the list rectangle to accommodate different screen offsets.
 
 ### App lifecycle checks
 
-Run `node bench/lifecycle.mjs` with the same APPIUM_CAPS examples above
-in place of `node bench/native-compat.mjs`. Use a new ApkSim instance name
+Run `node test/bench/lifecycle.mjs` with the same APPIUM_CAPS examples above
+in place of `node test/bench/native-compat.mjs`. Use a new ApkSim instance name
 and a disposable Android emulator with no fixture data. The UiAutomator2 test
 clears and uninstalls the fixture. Add `"appium:forceAppLaunch":true` and
 `"appium:shouldTerminateApp":true` to its capabilities so each session starts
@@ -219,7 +219,7 @@ including row text to detect recycled views. Identical rows can be ambiguous.
 Use a managed session with `appium:apksimWebView` set to `true`.
 Include [ApkSimWebView.java](webview/ApkSimWebView.java) **only in the test
 build**. Call `io.appium.apksim.ApkSimWebView.attach(view)` on the UI thread
-once for a JavaScript-enabled WebView. See [the example activity](webview/MainActivity.java).
+once for a JavaScript-enabled WebView. See [the example activity](test/fixtures/webview/MainActivity.java).
 The helper connects to a local abstract Unix socket with a per-launch token.
 It allows Appium to execute scripts in the page. Do not ship it in production.
 
@@ -236,7 +236,7 @@ With the server above running, build a debug APK using the example activity
 as the launcher and run the end-to-end check.
 
 ```sh
-node webview/smoke.mjs /path/to/webview-demo.apk
+node test/webview/smoke.mjs /path/to/webview-demo.apk
 ```
 
 ### WebView-only instrumentation for an unchanged APK
@@ -264,11 +264,11 @@ done
 Start the managed server from that environment. Use `appium:apksimInstance`
 set to `web-test`, `appium:appPackage` set to the application ID and
 `appium:apksimWebViewRunner` set to true. Omit `appium:app` and other launch
-options. The example smoke test expects the DOM in [MainActivity.java](webview/MainActivity.java)
+options. The example smoke test expects the DOM in [MainActivity.java](test/fixtures/webview/MainActivity.java)
 with the helper import and attach call removed.
 
 ```sh
-APKSIM_WEB_RUNNER=web-test node webview/smoke.mjs
+APKSIM_WEB_RUNNER=web-test node test/webview/smoke.mjs
 ```
 
 ## Appium MCP
@@ -291,7 +291,7 @@ requires `capabilities` to be a JSON string. The platform inside it is Android.
 }
 ```
 
-Try these tool calls on the [Compose fixture](https://github.com/KazuCocoa/appium-apksim-driver/tree/main/fixture).
+Try these tool calls on the [Compose fixture](test/fixtures/compose).
 Replace each placeholder with the elementId returned by the preceding lookup.
 
 | Tool | Arguments |

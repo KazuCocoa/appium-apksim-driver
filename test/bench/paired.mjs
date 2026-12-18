@@ -10,8 +10,8 @@ import {pathToFileURL} from 'node:url';
 import {server} from '@appium/http-server';
 import {routeConfiguringFunction} from 'appium/driver.js';
 
-import {ApkSimDriver} from '../build/lib/driver.js';
-import {request, socketPath} from '../build/lib/socket.js';
+import {ApkSimDriver} from '../../build/lib/driver.js';
+import {request, socketPath} from '../../build/lib/socket.js';
 import {lookup} from './lookup.mjs';
 
 const [baseline, file] = process.argv.slice(2);

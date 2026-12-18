@@ -1,5 +1,5 @@
 const base = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
-export const key = 'element-6066-11e4-a52e-4f735466cecf';
+export {ELEMENT_KEY as key} from '../../lib/consts.ts';
 
 export async function request(path, body, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, {

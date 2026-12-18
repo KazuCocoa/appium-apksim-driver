@@ -11,7 +11,7 @@ Run the same WebDriver commands through Appium CLI with three configurations.
   The Compose flow disables ID autocompletion for bare tags on both runner modes.
 
 For the official UiAutomator2 driver on Android Emulator, run the
-[shared Ruby test](../README.md#run-the-same-ruby-test-on-both-drivers).
+[shared Ruby test](../../README.md#run-the-same-ruby-test-on-both-drivers).
 
 ## Fixture
 
@@ -23,7 +23,7 @@ UiAutomator2 Server 9.11.1 under the default Appium home. Check the paths in
 local test key and signs both APKs with it.
 
 ```powershell
-./bench/build.ps1
+./test/bench/build.ps1
 ```
 
 The runner loads the Compose fixture's DEX files first to avoid a
@@ -33,18 +33,18 @@ the server. Use the resulting APKs only in a dedicated test instance.
 ## Run
 
 For independent Linux setup, run `npm ci && npm run build` in the driver directory, then
-register both the driver directory and its `bench` subdirectory with
+register both the driver directory and its `test/bench` subdirectory with
 `appium driver install --source=local` in an isolated APPIUM_HOME.
 Run from the driver directory with the same user and environment.
 
 ```sh
 export CLI="$PWD/node_modules/appium/index.js"
 export ANDROID_CLI=/path/to/android
-export APKSIM_APP="$PWD/fixture/build/outputs/apk/debug/compose-check-debug.apk"
+export APKSIM_APP="$PWD/test/fixtures/compose/build/outputs/apk/debug/compose-check-debug.apk"
 export APKSIM_TEST_APP="$PWD/.lab/compose-runner.apk"
 export APKSIM_RUNNER=io.appium.uiautomator2.server.test/androidx.test.runner.AndroidJUnitRunner
-node bench/run.mjs 6 output.jsonl
-node bench/report.mjs output.jsonl
+node test/bench/run.mjs 6 output.jsonl
+node test/bench/report.mjs output.jsonl
 ```
 
 Ports 4786 and 6790 must be free. To test the socket driver alone, append
@@ -70,17 +70,17 @@ Use the environment from [Run](#run). Choose the commands for the check you need
 
 ```sh
 gem install appium_lib_core -v 14.5.1 --no-document
-APKSIM_BENCH=ruby node bench/run.mjs 3 ruby.jsonl
-APKSIM_BENCH=node node bench/run.mjs 3 node.jsonl
-node bench/client-report.mjs ruby.jsonl node.jsonl
+APKSIM_BENCH=ruby node test/bench/run.mjs 3 ruby.jsonl
+APKSIM_BENCH=node node test/bench/run.mjs 3 node.jsonl
+node test/bench/client-report.mjs ruby.jsonl node.jsonl
 ```
 
 ### Lookup and source checks
 
 ```sh
-APKSIM_BENCH=compat node bench/run.mjs 0 compat.jsonl
-APKSIM_BENCH=xpath node bench/run.mjs 3 xpath.jsonl socket tuned
-APKSIM_BENCH=lookup node bench/run.mjs 6 lookup.jsonl socket tuned
+APKSIM_BENCH=compat node test/bench/run.mjs 0 compat.jsonl
+APKSIM_BENCH=xpath node test/bench/run.mjs 3 xpath.jsonl socket tuned
+APKSIM_BENCH=lookup node test/bench/run.mjs 6 lookup.jsonl socket tuned
 ```
 
 Set `APKSIM_SOURCE_DIR` to an empty directory to save XML. The compatibility
@@ -90,8 +90,8 @@ official driver's implicit wait, so only the socket driver tests that timeout.
 ### Session and memory profiling
 
 ```sh
-node bench/profile.mjs profile.jsonl 1,2,4 4
-node bench/profile-report.mjs profile.jsonl
+node test/bench/profile.mjs profile.jsonl 1,2,4 4
+node test/bench/profile-report.mjs profile.jsonl
 ```
 
 ### Compare two builds
@@ -100,26 +100,26 @@ Use a trusted, compiled Appium 4 baseline. This check alternates requests
 between two driver builds on ports 4795 and 4796 against one Compose instance.
 
 ```sh
-node bench/paired.mjs /absolute/path/to/previous/build/lib/driver.js paired.jsonl
-node bench/paired-report.mjs paired.jsonl
+node test/bench/paired.mjs /absolute/path/to/previous/build/lib/driver.js paired.jsonl
+node test/bench/paired-report.mjs paired.jsonl
 ```
 
 ## Fossify XPath benchmarks
 
 Use the environment and server APKs from the Compose setup. Place the upstream
 `file-manager-17-foss-release.apk` and `calendar-25-foss-release.apk` under
-`.lab/` as `files.apk` and `calendar.apk`. Run `./bench/build.ps1 -App files`
-and `./bench/build.ps1 -App calendar` in PowerShell. This signs local test
+`.lab/` as `files.apk` and `calendar.apk`. Run `./test/bench/build.ps1 -App files`
+and `./test/bench/build.ps1 -App calendar` in PowerShell. This signs local test
 copies with the same disposable key as the instrumentation runner. Use
 isolated instances and the English locale. File Manager creates 180 empty
 test folders in the new instance's virtual storage.
 
 ```sh
 export APKSIM_APP="$PWD/.lab/files/app.apk" APKSIM_TEST_APP="$PWD/.lab/files-runner.apk"
-APKSIM_BENCH=files APKSIM_BLOCKS=6 node bench/run.mjs 0 phone.jsonl socket tuned
-APKSIM_BENCH=files APKSIM_BLOCKS=6 node bench/run.mjs 0 default.jsonl uia2
+APKSIM_BENCH=files APKSIM_BLOCKS=6 node test/bench/run.mjs 0 phone.jsonl socket tuned
+APKSIM_BENCH=files APKSIM_BLOCKS=6 node test/bench/run.mjs 0 default.jsonl uia2
 export APKSIM_APP="$PWD/.lab/calendar/app.apk" APKSIM_TEST_APP="$PWD/.lab/calendar-runner.apk"
-APKSIM_BENCH=calendar node bench/run.mjs 3 months.jsonl tuned socket
+APKSIM_BENCH=calendar node test/bench/run.mjs 3 months.jsonl tuned socket
 ```
 
 ### Tall screen comparison
@@ -154,7 +154,7 @@ JS
   unset APKSIM_PROFILE
   export APKSIM_APP="$PWD/.lab/files/app.apk" APKSIM_TEST_APP="$PWD/.lab/files-runner.apk"
   APKSIM_BENCH=files APKSIM_BLOCKS=6 APKSIM_BENCH_TIMEOUT=300 \
-    node bench/run.mjs 0 tall.jsonl socket tuned uia2
+    node test/bench/run.mjs 0 tall.jsonl socket tuned uia2
 )
 ```
 

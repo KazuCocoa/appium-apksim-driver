@@ -8,8 +8,7 @@
     "build/lib",
     "webview/*.java",
     "webview/AndroidManifest.xml",
-    "webview/build-runner.sh",
-    "webview/smoke.mjs"
+    "webview/build-runner.sh"
   ],
   "type": "module",
   "main": "./build/lib/driver.js",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const key = 'element-6066-11e4-a52e-4f735466cecf';
+import {ELEMENT_KEY as key} from '../../lib/consts.ts';
 
 /** Time the same warm HTTP requests on each driver, keeping the Compose screen unchanged. */
 export async function lookup(cmd, row) {

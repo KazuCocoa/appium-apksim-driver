@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 
 import {DOMParser} from '@xmldom/xmldom';
 
-const key = 'element-6066-11e4-a52e-4f735466cecf';
+import {ELEMENT_KEY as key} from '../../lib/consts.ts';
 
 export async function compareXPath(cmd, row) {
   const find = async (value, using = 'xpath') => {

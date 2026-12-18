@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-import * as current from '../build/lib/source.js';
+import * as current from '../../build/lib/source.js';
 
 const [baseline, ...files] = process.argv.slice(2);
 assert(files.length, 'Pass the previous compiled source.js and one or more screen dumps');

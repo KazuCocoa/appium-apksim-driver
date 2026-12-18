@@ -14,7 +14,7 @@ android {
     buildFeatures { compose = true }
     signingConfigs {
         debug {
-            storeFile file('../.lab/build/test.keys')
+            storeFile file('../../../.lab/build/test.keys')
             storePassword 'android'
             keyAlias 'debug'
             keyPassword 'android'

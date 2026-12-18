@@ -1,4 +1,4 @@
-import {locate, snapshot} from '../build/lib/source.js';
+import {locate, snapshot} from '../../build/lib/source.js';
 import assert from 'node:assert/strict';
 console.log('Children | Selector | Repeat (ms) | Reused DOM (ms) | New tree (ms)');
 for (const count of [20, 500]) {

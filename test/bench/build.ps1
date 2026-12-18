@@ -15,8 +15,8 @@ if (!(Test-Path .lab/build/test.keys)) {
 $dir=".lab/$App"
 New-Item -ItemType Directory -Force $dir | Out-Null
 if ($App -eq 'compose') {
-    & $Gradle -p fixture assembleDebug
-    $apk='fixture/build/outputs/apk/debug/compose-check-debug.apk'
+    & $Gradle -p test/fixtures/compose assembleDebug
+    $apk='test/fixtures/compose/build/outputs/apk/debug/compose-check-debug.apk'
     $packageName='dev.example.simcheck'
     $activity="$packageName.MainActivity"
 } else {
@@ -25,8 +25,8 @@ if ($App -eq 'compose') {
     $apk="$dir/app.apk"
     & "$bt/apksigner.bat" sign --ks .lab/build/test.keys --ks-pass pass:android --out $apk ".lab/$App.apk"
 }
-(Get-Content bench/Boot.java -Raw).Replace('dev.example.simcheck.MainActivity',$activity) | Set-Content "$dir/Boot.java"
-(Get-Content bench/AndroidManifest.xml -Raw).Replace('android:targetPackage="dev.example.simcheck"', 'android:targetPackage="'+$packageName+'"') | Set-Content "$dir/AndroidManifest.xml"
+(Get-Content test/bench/Boot.java -Raw).Replace('dev.example.simcheck.MainActivity',$activity) | Set-Content "$dir/Boot.java"
+(Get-Content test/bench/AndroidManifest.xml -Raw).Replace('android:targetPackage="dev.example.simcheck"', 'android:targetPackage="'+$packageName+'"') | Set-Content "$dir/AndroidManifest.xml"
 Push-Location $dir
 try {
     $junit=(Get-ChildItem "$HOME/.gradle/caches/modules-2/files-2.1/junit/junit/4.13.2" -Filter junit-4.13.2.jar -Recurse | Select-Object -First 1).FullName

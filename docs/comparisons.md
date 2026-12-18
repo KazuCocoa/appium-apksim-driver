@@ -22,5 +22,5 @@ same ordered item labels. Repeated queries can reuse XPath results.
 These measurements do not predict first lookup or scrolling latency.
 
 Measured with driver revision `a8f8505`, Appium 4.1.0, Android CLI 1.1.17205650
-and Fossify File Manager 1.6.5 on WSL 2. [Run the benchmarks](../bench/README.md#fossify-xpath-benchmarks)
+and Fossify File Manager 1.6.5 on WSL 2. [Run the benchmarks](../test/bench/README.md#fossify-xpath-benchmarks)
 to measure a different build.

@@ -4,6 +4,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 import {ApkSim} from '@appium/apksim';
 
+import {CLI_TIMEOUT_MS, DEVICE_PROFILES, LAUNCH_COMMAND_TIMEOUT_MS, LAUNCH_TIMEOUT_MS} from './consts.js';
 import {startApp, type StartAppOptions} from './launcher.js';
 import {request, socketPath} from './socket.js';
 
@@ -23,10 +24,8 @@ export interface LaunchOptions {
 }
 
 function createSim(instance: string) {
-  return ApkSim.create({instance, androidCli: process.env.ANDROID_CLI, execTimeout: 30000});
+  return ApkSim.create({instance, androidCli: process.env.ANDROID_CLI, execTimeout: CLI_TIMEOUT_MS});
 }
-
-const profiles = ['phone', 'phone-small', 'foldable', 'tablet', 'tv', 'wear', 'auto'];
 
 export function appOptions({
   app,
@@ -35,7 +34,8 @@ export function appOptions({
   apksimInstance,
   apksimProfile,
 }: LaunchOptions): StartAppOptions {
-  if (apksimProfile != null && !profiles.includes(apksimProfile)) throw Error('Unsupported apksim profile');
+  if (apksimProfile != null && !DEVICE_PROFILES.includes(apksimProfile))
+    throw Error('Unsupported apksim profile');
   socketPath(apksimInstance);
   if (appPackage && !/^\w+(?:\.\w+)*$/.test(appPackage)) throw Error('Invalid appPackage');
   if (appActivity != null && !/^\.?[\w$]+(?:\.[\w$]+)*$/.test(appActivity))
@@ -158,13 +158,13 @@ async function start(instance: string, path: string, options: StartAppOptions, c
   const run = await startApp(instance, options, !!connected);
   const stop = async (graceful = false) => {
     if (graceful && run.isRunning) {
-      await request(path, 'quit', 1500).catch(() => {});
-      await Promise.race([run.exited, wait(1500, null, {ref: false})]);
+      await request(path, 'quit', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => {});
+      await Promise.race([run.exited, wait(LAUNCH_COMMAND_TIMEOUT_MS, null, {ref: false})]);
     }
     await run.stop();
   };
   try {
-    const deadline = performance.now() + 45000;
+    const deadline = performance.now() + LAUNCH_TIMEOUT_MS;
     while (performance.now() < deadline) {
       if (!run.isRunning) break;
       if (connected) {
@@ -172,7 +172,7 @@ async function start(instance: string, path: string, options: StartAppOptions, c
         await wait(50);
         continue;
       }
-      const dump = await request(path, 'dump-views', 1500).catch(() => null);
+      const dump = await request(path, 'dump-views', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => null);
       if (dump && JSON.parse(dump.toString()).windows.some((w: {root?: object}) => w.root))
         return () => stop(true);
       await wait(40);

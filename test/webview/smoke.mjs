@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
+import {ELEMENT_KEY as key} from '../../lib/consts.ts';
+
 const url = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
-const key = 'element-6066-11e4-a52e-4f735466cecf';
 const runner = process.env.APKSIM_WEB_RUNNER;
 assert(runner || process.argv[2], 'Pass the test APK path');
 async function call(path, body, method = body ? 'POST' : 'GET') {

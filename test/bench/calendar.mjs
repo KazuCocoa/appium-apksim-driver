@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 
-const key = 'element-6066-11e4-a52e-4f735466cecf';
+import {ELEMENT_KEY as key} from '../../lib/consts.ts';
+
 const day = 'org.fossify.calendar:id/month_view_background';
 const queries = {
   exact: '//*[@resource-id="' + day + '"]',

@@ -5,6 +5,13 @@ import {createInterface} from 'node:readline';
 
 import * as api from 'appium/driver.js';
 
+import {
+  ELEMENT_KEY,
+  MAX_ELEMENT_REFERENCES,
+  SOCKET_TIMEOUT_MS,
+  WEBVIEW_HANDSHAKE_TIMEOUT_MS,
+} from './consts.js';
+
 const {errors} = api;
 
 // Only the managed test process receives the credential. Never expose a TCP port.
@@ -20,7 +27,7 @@ export async function openBridge() {
       clients.delete(socket);
       if (current?.socket === socket) current = undefined;
     });
-    socket.setTimeout(3000, () => socket.destroy());
+    socket.setTimeout(WEBVIEW_HANDSHAKE_TIMEOUT_MS, () => socket.destroy());
     const lines = createInterface({input: socket});
     lines.on('error', () => socket.destroy());
     lines.once('line', (line) => {
@@ -44,7 +51,8 @@ export async function openBridge() {
       if (!current) throw new errors.NoSuchContextError();
       const {socket, lines} = current;
       const body = typeof script === 'function' ? 'return (' + script.toString() + ')(...arguments)' : script;
-      const js = '(' + evaluate.toString() + ')(' + JSON.stringify(body) + ',' + JSON.stringify(args) + ')';
+      const params = JSON.stringify([body, args, ELEMENT_KEY, MAX_ELEMENT_REFERENCES]);
+      const js = '(' + evaluate.toString() + ')(...' + params + ')';
       const result = new Promise<string>((resolve, reject) => {
         const closed = () => reject(new errors.NoSuchContextError());
         lines.once('close', closed);
@@ -53,7 +61,7 @@ export async function openBridge() {
           resolve(line);
         });
       });
-      socket.setTimeout(10000);
+      socket.setTimeout(SOCKET_TIMEOUT_MS);
       socket.write(js.replaceAll('\n', ' ') + '\n');
       const reply = JSON.parse(await result);
       socket.setTimeout(0);
@@ -66,8 +74,7 @@ export async function openBridge() {
 }
 
 // Serialized into the page by evaluateJavascript. Keep element IDs scoped to this document.
-export function evaluate(script: string, args: unknown[]) {
-  const key = 'element-6066-11e4-a52e-4f735466cecf';
+function evaluate(script: string, args: unknown[], key: typeof ELEMENT_KEY, maxReferences: number) {
   const {nodes, ids} = ((
     document as Document & {__apksimNodes?: {nodes: Map<string, Element>; ids: WeakMap<Element, string>}}
   ).__apksimNodes ??= {nodes: new Map(), ids: new WeakMap()});
@@ -100,9 +107,9 @@ export function evaluate(script: string, args: unknown[]) {
   }
   try {
     const value = wrap(Function(script).apply(window, args.map(unwrap)));
-    if (returned.size && nodes.size > 1000) {
+    if (returned.size && nodes.size > maxReferences) {
       for (const id of nodes.keys()) {
-        if (nodes.size <= Math.max(1000, returned.size)) break;
+        if (nodes.size <= Math.max(maxReferences, returned.size)) break;
         if (!returned.has(id)) nodes.delete(id);
       }
     }

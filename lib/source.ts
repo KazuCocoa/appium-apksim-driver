@@ -2,6 +2,16 @@ import {DOMImplementation} from '@xmldom/xmldom';
 import * as api from 'appium/driver.js';
 import fontoxpath, {type IDomFacade} from 'fontoxpath';
 
+import {
+  ATTRIBUTE_ALIASES,
+  CLASS_NAMES,
+  INVALID_XML,
+  INVALID_XML_CHARS,
+  STABLE_XPATH_FUNCTIONS,
+  XML_ENTITIES,
+  XML_ESCAPES,
+} from './consts.js';
+
 export interface View {
   class: string;
   bounds?: number[];
@@ -48,21 +58,6 @@ export type Tree = ReturnType<typeof snapshot> & {
   lastXPath?: {selector: string; items: Item[]; reusable?: boolean};
 };
 const {errors} = api;
-const classes = new Map([
-  ['com.android.internal.policy.DecorView', 'android.widget.FrameLayout'],
-  ['androidx.compose.ui.platform.AndroidComposeView', 'android.view.View'],
-]);
-const aliases = new Map([
-  ['name', 'text'],
-  ['classname', 'class'],
-  ['contentdescription', 'content-desc'],
-  ['resourceid', 'resource-id'],
-  ['longclickable', 'long-clickable'],
-  ['importantforaccessibility', 'important-for-accessibility'],
-  ['a11y-important', 'important-for-accessibility'],
-  ['screenreaderfocusable', 'screen-reader-focusable'],
-]);
-
 function clipped(bounds?: number[], parent?: number[]) {
   if (!bounds || !parent) return bounds;
   return [
@@ -106,7 +101,7 @@ function visit(
   if (view.class === 'androidx.compose.ui.platform.AndroidViewsHandler' && !view.children?.length) return;
   const bounds = clipped(view.bounds, limit);
   if (bounds && (bounds[2] <= bounds[0] || bounds[3] <= bounds[1])) return;
-  const cls = classes.get(view.class) ?? view.class;
+  const cls = CLASS_NAMES.get(view.class) ?? view.class;
   const tag = /^[a-zA-Z_][\w.-]*$/.test(cls) ? cls : 'node';
   const item: Item = {
     view,
@@ -214,14 +209,9 @@ function attributes(item: Root | Item): Record<string, unknown> {
   };
 }
 
-// XML 1.0 excludes some controls and unpaired surrogates. The Unicode flag
-// keeps supplementary characters intact. Raw WebDriver attributes stay unchanged.
-const invalidXml = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u;
-const invalidXmlChars = new RegExp(invalidXml.source, 'gu');
-const xmlEscapes = new RegExp(invalidXml.source + '|[&<>"\\n\\r\\t]', 'gu');
 function xmlValue(value: unknown) {
   if (typeof value !== 'string') return String(value);
-  return invalidXml.test(value) ? value.replace(invalidXmlChars, '') : value;
+  return INVALID_XML.test(value) ? value.replace(INVALID_XML_CHARS, '') : value;
 }
 
 // XPath sees literal XML attributes without WebDriver aliases or null strings.
@@ -235,7 +225,7 @@ function xmlAttribute(item: Item, key: string) {
 
 export function attribute(item: Item, name: string) {
   const normalized = name.toLowerCase();
-  const key = aliases.get(normalized) ?? normalized;
+  const key = ATTRIBUTE_ALIASES.get(normalized) ?? normalized;
   if (key === 'selection-start') return String(item.view.selectionStart ?? null);
   if (key === 'selection-end') return String(item.view.selectionEnd ?? null);
   const attrs = attributes(item);
@@ -248,17 +238,8 @@ export function attribute(item: Item, name: string) {
   return String(value ?? null);
 }
 
-const entities: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  '\n': '&#10;',
-  '\r': '&#13;',
-  '\t': '&#9;',
-};
 function escape(value: unknown) {
-  return typeof value === 'string' ? value.replace(xmlEscapes, (c) => entities[c] ?? '') : value;
+  return typeof value === 'string' ? value.replace(XML_ESCAPES, (c) => XML_ENTITIES[c] ?? '') : value;
 }
 
 /** Serialize directly to avoid building and traversing a second tree. */
@@ -316,23 +297,6 @@ function byXPath(root: Root, selector: string) {
   }
 }
 
-// Only inspect function calls on a repeat lookup. XPath can depend on time
-// or call extension functions even if the UI has not changed.
-const stableFunctions = new Set([
-  'contains',
-  'starts-with',
-  'ends-with',
-  'matches',
-  'lower-case',
-  'upper-case',
-  'normalize-space',
-  'position',
-  'last',
-  'not',
-  'count',
-  'string',
-]);
-
 function canReuseXPath(selector: string) {
   if (selector.includes('#') || selector.includes('=>')) return false;
   if (!selector.includes('(')) return true;
@@ -343,7 +307,7 @@ function canReuseXPath(selector: string) {
     return Array.from(functions).every(
       (fn) =>
         fn.getAttribute('xqx:URI') === 'http://www.w3.org/2005/xpath-functions' &&
-        stableFunctions.has(fn.textContent ?? ''),
+        STABLE_XPATH_FUNCTIONS.has(fn.textContent ?? ''),
     );
   } catch {
     // Cache analysis must never change whether a valid lookup succeeds.

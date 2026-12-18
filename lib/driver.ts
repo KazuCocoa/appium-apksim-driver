@@ -4,6 +4,20 @@ import {setTimeout as wait} from 'node:timers/promises';
 import * as api from 'appium/driver.js';
 import {PNG} from 'pngjs';
 
+import {
+  DEFAULT_APP_WAIT_MS,
+  EDITOR_FOCUS_TIMEOUT_MS,
+  ELEMENT_KEY,
+  EXECUTE_METHOD_MAP,
+  MAX_ACTION_DURATION_MS,
+  MAX_ELEMENT_REFERENCES,
+  NATIVE_CONTEXT,
+  NATIVE_STRATEGIES,
+  NEW_METHOD_MAP,
+  POLL_INTERVAL_MS,
+  SPECIAL_KEYS,
+  WEBVIEW_PREFIX,
+} from './consts.js';
 import {openBridge, findWeb, webStrategies, webCommands} from './webview.js';
 import {DeviceDriver} from './device.js';
 import {launch} from './launch.js';
@@ -29,9 +43,7 @@ export interface Source {
 type Point = {x: number; y: number; duration: number};
 
 const {errors} = api;
-const nativeStrategies = ['id', 'class name', 'accessibility id', 'xpath'];
-const key = 'element-6066-11e4-a52e-4f735466cecf';
-type ElementRef = Record<typeof key, string>;
+type ElementRef = Record<typeof ELEMENT_KEY, string>;
 function identity({view, inList}: Item) {
   const values = [view.class, view.resourceId, view.id, view.testTag, view.virtualId, view.desc];
   if (inList && view.class !== 'android.widget.EditText') values.push(view.text);
@@ -39,20 +51,13 @@ function identity({view, inList}: Item) {
 }
 
 export class ApkSimDriver extends DeviceDriver {
-  locatorStrategies = nativeStrategies;
+  locatorStrategies = NATIVE_STRATEGIES;
   path!: string;
   bridge?: Awaited<ReturnType<typeof openBridge>>;
   nextId = 0;
 
-  static executeMethodMap = {
-    'mobile: getCurrentActivity': {command: 'getCurrentActivity'},
-    'mobile: getCurrentPackage': {command: 'getCurrentPackage'},
-  } as const;
-
-  static newMethodMap = {
-    '/session/:sessionId/appium/device/current_package': {GET: {command: 'getCurrentPackage'}},
-    '/session/:sessionId/appium/device/current_activity': {GET: {command: 'getCurrentActivity'}},
-  };
+  static executeMethodMap = EXECUTE_METHOD_MAP;
+  static newMethodMap = NEW_METHOD_MAP;
 
   settings = new api.DeviceSettings({enableMultiWindows: false}, async (name, value) => {
     if (name === 'enableMultiWindows') {
@@ -82,7 +87,7 @@ export class ApkSimDriver extends DeviceDriver {
         this.path = this.process.path;
         if (this.opts.apksimWebViewRunner) {
           this.packageName = this.opts.appPackage;
-          this.context = 'WEBVIEW_' + this.packageName;
+          this.context = WEBVIEW_PREFIX + this.packageName;
           this.locatorStrategies = webStrategies;
           return session;
         }
@@ -120,8 +125,8 @@ export class ApkSimDriver extends DeviceDriver {
   async deleteSession(id?: string) {
     this.bridge?.close();
     this.bridge = undefined;
-    this.context = 'NATIVE_APP';
-    this.locatorStrategies = nativeStrategies;
+    this.context = NATIVE_CONTEXT;
+    this.locatorStrategies = NATIVE_STRATEGIES;
     this.resetElements();
     try {
       await this.process?.stop();
@@ -149,18 +154,18 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async webElement(command: keyof typeof webCommands, id: string, arg?: unknown) {
-    return this.execute(webCommands[command], [{[key]: id}, arg]);
+    return this.execute(webCommands[command], [{[ELEMENT_KEY]: id}, arg]);
   }
 
   async getName(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('getName', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('getName', id);
     return (await this.current(id)).cls;
   }
 
   async getContexts() {
     if (this.opts.apksimWebViewRunner) return this.bridge?.connected ? [this.context] : [];
-    const names = ['NATIVE_APP'];
-    if (this.bridge?.connected) names.push('WEBVIEW_' + (await this.getCurrentPackage()));
+    const names = [NATIVE_CONTEXT];
+    if (this.bridge?.connected) names.push(WEBVIEW_PREFIX + (await this.getCurrentPackage()));
     return names;
   }
 
@@ -169,18 +174,18 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async setContext(name: string | null) {
-    name ??= 'NATIVE_APP';
-    if (name === 'NATIVE_APP') {
+    name ??= NATIVE_CONTEXT;
+    if (name === NATIVE_CONTEXT) {
       if (this.opts.apksimWebViewRunner) throw new errors.NoSuchContextError();
     } else if (!(await this.getContexts()).includes(name)) {
       throw new errors.NoSuchContextError();
     }
     this.context = name;
-    this.locatorStrategies = name === 'NATIVE_APP' ? nativeStrategies : webStrategies;
+    this.locatorStrategies = name === NATIVE_CONTEXT ? NATIVE_STRATEGIES : webStrategies;
   }
 
   async execute(script: string | Function, args: unknown[] = []) {
-    if (this.context !== 'NATIVE_APP') return this.bridge!.run(script, args);
+    if (this.context !== NATIVE_CONTEXT) return this.bridge!.run(script, args);
     if (typeof script !== 'string' || !script.startsWith('mobile:')) throw new errors.NotImplementedError();
     // appium_lib_core omits the space after the prefix.
     return this.executeMethod('mobile: ' + script.slice('mobile:'.length).trim(), args);
@@ -200,7 +205,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async getPageSource() {
-    if (this.context !== 'NATIVE_APP') return this.execute('return document.documentElement.outerHTML');
+    if (this.context !== NATIVE_CONTEXT) return this.execute('return document.documentElement.outerHTML');
     const tree = await this.tree();
     return (tree.xml ??= serialize(tree.root));
   }
@@ -233,17 +238,17 @@ export class ApkSimDriver extends DeviceDriver {
     const deadline = performance.now() + (this.implicitWaitMs ?? 0);
     let nodes;
     for (;;) {
-      if (this.context === 'NATIVE_APP') {
+      if (this.context === NATIVE_CONTEXT) {
         const tree = await this.tree();
         nodes = locate(tree, strategy, selector, context ? this.resolve(tree, context) : undefined);
       } else {
-        nodes = await findWeb(this.bridge!, strategy, selector, context ? {[key]: context} : null);
+        nodes = await findWeb(this.bridge!, strategy, selector, context ? {[ELEMENT_KEY]: context} : null);
       }
       const remaining = deadline - performance.now();
       if (nodes.length || !(remaining > 0)) break;
-      await wait(Math.min(100, remaining));
+      await wait(Math.min(POLL_INTERVAL_MS, remaining));
     }
-    if (this.context !== 'NATIVE_APP') {
+    if (this.context !== NATIVE_CONTEXT) {
       if (!many && !nodes.length) throw new errors.NoSuchElementError();
       return many ? nodes : nodes[0];
     }
@@ -259,19 +264,19 @@ export class ApkSimDriver extends DeviceDriver {
     const results = nodes.map((node) => {
       const signature = identity(node);
       const previous = this.idsByPath.get(node.path);
-      if (previous && this.refs.get(previous)?.identity === signature) return {[key]: previous};
+      if (previous && this.refs.get(previous)?.identity === signature) return {[ELEMENT_KEY]: previous};
       if (previous) this.refs.delete(previous);
       const id = String(++this.nextId);
       this.idsByPath.set(node.path, id);
       this.refs.set(id, {path: node.path, identity: signature});
-      return {[key]: id};
+      return {[ELEMENT_KEY]: id};
     });
 
     // An existing ID might occur late in the response. Evict only after collecting all IDs.
-    if (this.refs.size > 1000) {
-      const keep = new Set(results.map((ref) => ref[key]));
+    if (this.refs.size > MAX_ELEMENT_REFERENCES) {
+      const keep = new Set(results.map((ref) => ref[ELEMENT_KEY]));
       for (const [id, ref] of this.refs) {
-        if (this.refs.size <= Math.max(1000, keep.size)) break;
+        if (this.refs.size <= Math.max(MAX_ELEMENT_REFERENCES, keep.size)) break;
         if (keep.has(id)) continue;
         this.idsByPath.delete(ref.path);
         this.refs.delete(id);
@@ -281,7 +286,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async active(): Promise<ElementRef> {
-    if (this.context !== 'NATIVE_APP') return this.execute('return document.activeElement');
+    if (this.context !== NATIVE_CONTEXT) return this.execute('return document.activeElement');
     const tree = await this.tree();
     return this.reference(
       tree.all.find(
@@ -294,7 +299,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async back() {
-    if (this.context !== 'NATIVE_APP') return this.execute('history.back()');
+    if (this.context !== NATIVE_CONTEXT) return this.execute('history.back()');
     await this.command('back');
   }
 
@@ -315,7 +320,7 @@ export class ApkSimDriver extends DeviceDriver {
       appPackage,
       appWaitPackage = appPackage,
       appWaitActivity = appActivity,
-      appWaitDuration = 20000,
+      appWaitDuration = DEFAULT_APP_WAIT_MS,
     } = this.opts;
     const deadline = performance.now() + appWaitDuration;
     const patterns = appWaitActivity?.split(',').map((name) => name.trim());
@@ -335,7 +340,7 @@ export class ApkSimDriver extends DeviceDriver {
         const expected = `${appWaitPackage ?? '*'}/${appWaitActivity ?? '*'}`;
         throw Error(`Timed out waiting for ${expected}. Last window was ${packageName}/${activity}`);
       }
-      await wait(Math.min(100, remaining));
+      await wait(Math.min(POLL_INTERVAL_MS, remaining));
     }
   }
 
@@ -355,17 +360,17 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async getText(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('getText', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('getText', id);
     return attribute(await this.current(id), 'text');
   }
 
   async getAttribute(name: string, id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('getAttribute', id, name);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('getAttribute', id, name);
     return attribute(await this.current(id), name);
   }
 
   async elementDisplayed(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('elementDisplayed', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('elementDisplayed', id);
     try {
       await this.current(id);
       return true;
@@ -376,17 +381,17 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async elementSelected(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('elementSelected', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('elementSelected', id);
     return !!(await this.current(id)).view.selected;
   }
 
   async elementEnabled(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('elementEnabled', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('elementEnabled', id);
     return !!(await this.current(id)).view.enabled;
   }
 
   async getElementScreenshot(id: string) {
-    if (this.context !== 'NATIVE_APP') throw new errors.NotImplementedError();
+    if (this.context !== NATIVE_CONTEXT) throw new errors.NotImplementedError();
     const {x: left, y: top, width, height} = await this.getElementRect(id);
     const image = PNG.sync.read(await this.command('screenshot'));
     const crop = new PNG({width, height});
@@ -395,7 +400,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async getElementRect(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('getElementRect', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('getElementRect', id);
     const bounds = (await this.current(id)).bounds;
     if (!bounds) throw new errors.ElementNotInteractableError();
     const [x, y, right, bottom] = bounds;
@@ -403,7 +408,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async click(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.webElement('click', id);
+    if (this.context !== NATIVE_CONTEXT) return this.webElement('click', id);
     await this.tap(await this.current(id));
   }
 
@@ -413,7 +418,7 @@ export class ApkSimDriver extends DeviceDriver {
     if (!view.enabled || view.class !== 'android.widget.EditText')
       throw new errors.ElementNotInteractableError();
     if (!view.focused) await this.tap(item);
-    const deadline = performance.now() + 4000;
+    const deadline = performance.now() + EDITOR_FOCUS_TIMEOUT_MS;
     do {
       const ime = JSON.parse((await this.command('input ime')).toString());
       // In Compose the host may report "none" until the first commitText.
@@ -430,7 +435,7 @@ export class ApkSimDriver extends DeviceDriver {
 
   async setValue(text: string | string[] | null, id: string) {
     const value = Array.isArray(text) ? text.join('') : text;
-    if (this.context !== 'NATIVE_APP') {
+    if (this.context !== NATIVE_CONTEXT) {
       if (!(await this.webElement('value', id, value))) throw new errors.ElementNotInteractableError();
       return;
     }
@@ -439,7 +444,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async clear(id: string) {
-    if (this.context !== 'NATIVE_APP') return this.setValue(null, id);
+    if (this.context !== NATIVE_CONTEXT) return this.setValue(null, id);
     const editor = await this.focusEditor(id);
     const length = editor.text?.length ?? 0;
     if (length) await this.command('input delete ' + length + ' ' + length);
@@ -489,8 +494,8 @@ export class ApkSimDriver extends DeviceDriver {
         actions.push(step);
         continue;
       }
-      if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
-      const rect = await this.getElementRect(step.origin[key]);
+      if (this.context !== NATIVE_CONTEXT) throw new errors.UnsupportedOperationError();
+      const rect = await this.getElementRect(step.origin[ELEMENT_KEY]);
       actions.push({
         ...step,
         origin: 'viewport',
@@ -548,13 +553,13 @@ export class ApkSimDriver extends DeviceDriver {
 }
 
 function elementMove(step: Step): step is Step & {origin: Record<string, string>} {
-  return step.type === 'pointerMove' && typeof step.origin === 'object' && !!step.origin?.[key];
+  return step.type === 'pointerMove' && typeof step.origin === 'object' && !!step.origin?.[ELEMENT_KEY];
 }
 
 function durationOf(step: Step) {
   const duration = step.duration ?? 0;
-  if (!Number.isInteger(duration) || duration < 0 || duration > 5000)
-    throw new errors.InvalidArgumentError('Expected a duration of 0–5000 ms');
+  if (!Number.isInteger(duration) || duration < 0 || duration > MAX_ACTION_DURATION_MS)
+    throw new errors.InvalidArgumentError(`Expected a duration of 0–${MAX_ACTION_DURATION_MS} ms`);
   return duration;
 }
 
@@ -607,20 +612,6 @@ export function parseTouch(actions: Source[]) {
   return {start, path};
 }
 
-const specialKeys = new Map([
-  ['\uE003', 'DEL'],
-  ['\uE004', 'TAB'],
-  ['\uE006', 'ENTER'],
-  ['\uE007', 'ENTER'],
-  ['\uE00C', 'ESCAPE'],
-  ['\uE00D', 'SPACE'],
-  ['\uE012', 'DPAD_LEFT'],
-  ['\uE013', 'DPAD_UP'],
-  ['\uE014', 'DPAD_RIGHT'],
-  ['\uE015', 'DPAD_DOWN'],
-  ['\uE017', 'FORWARD_DEL'],
-]);
-
 // Validate the entire sequence before sending any input. Keys cannot be held
 // across commands, and modifiers are not silently converted to literal text.
 function keyCommands(steps: Step[]) {
@@ -638,7 +629,7 @@ function keyCommands(steps: Step[]) {
     ) {
       throw new errors.InvalidArgumentError('Expected paired keyDown and keyUp actions');
     }
-    if (specialKeys.has(value)) commands.push('input key ' + specialKeys.get(value));
+    if (SPECIAL_KEYS.has(value)) commands.push('input key ' + SPECIAL_KEYS.get(value));
     else if (value >= '\uE000' && value <= '\uF8FF')
       throw new errors.InvalidArgumentError('Unsupported special key');
     else commands.push('input text ' + JSON.stringify(value));

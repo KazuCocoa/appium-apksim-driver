@@ -6,7 +6,8 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {DOMParser} from '@xmldom/xmldom';
 import xpath from 'xpath';
 
-const key = 'element-6066-11e4-a52e-4f735466cecf';
+import {ELEMENT_KEY as key} from '../../lib/consts.ts';
+
 const selectors = {
   '//*[@displayed="true"]': 18,
   '//*[@package="dev.example.simcheck"]': 18,
