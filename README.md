@@ -282,6 +282,10 @@ The hybrid test switches back to native UI. The instrumentation test uses a
 separately signed runner and verifies that only the WebView context is available.
 Both check DOM lookups, JavaScript execution, Unicode input and clicks.
 
+Chromium requires host EGL and GLES libraries even in headless mode.
+On Ubuntu 24.04 the CI job installs `libegl1`, `libegl-mesa0`, `libgles2`
+and `libgl1-mesa-dri` and uses `LIBGL_ALWAYS_SOFTWARE=1`.
+
 To reproduce this from the repository root, use the SDK and test signing
 variables above and start the managed Appium server with `DROIDSIM_WEBVIEW=1`.
 Set `WEBVIEW_PROVIDER` if your CLI pack stores `webview.apk` elsewhere.
