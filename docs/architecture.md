@@ -124,8 +124,19 @@ sequenceDiagram
 Each lookup reads the socket even when the last result was cached.
 [View change detection](#view-change-detection) explains why. A
 byte-identical snapshot can reuse the parsed tree, XML and XPath document.
-ID and class lookups scan the tree directly. General XPath expressions use
+ID and class lookups scan the tree directly. So do document-wide XPath
+queries with a single exact attribute match, such as
+`//android.widget.TextView[@text="Ready"]`. General XPath expressions use
 `fontoxpath`. Only the last eligible document-wide query can reuse its result.
+Scoped queries always run again. The tree keeps one isolated DOM for the
+most recent parent so a query cannot reach siblings outside that subtree.
+
+Each screenshot request captures a new PNG. Full-screen requests return
+the original bytes as Base64. For an element at the origin, the driver
+checks the captured PNG's header, dimensions and end marker. When the
+element covers the entire frame, it returns the original bytes without
+decoding the pixels. Otherwise it decodes, crops and losslessly encodes
+the selected pixels.
 
 For a W3C touch sequence, the driver validates all element origins against
 one snapshot before sending input. It refreshes the snapshot for each

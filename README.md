@@ -10,7 +10,7 @@ Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 - [Design principles](docs/design-principles.md) explain how to keep tests portable, preserve app state and evaluate performance changes.
 - [Architecture](docs/architecture.md) includes a [module responsibility guide](docs/architecture.md#module-responsibilities), session ownership and command flow.
 - [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
-- [Benchmark comparisons](docs/comparisons.md) explain the XPath measurements and their limits.
+- [Benchmark comparisons](docs/comparisons.md) cover screenshot and XPath latency, including measurement limits.
 
 ## Install and run
 
