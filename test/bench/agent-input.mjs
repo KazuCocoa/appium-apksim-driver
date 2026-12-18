@@ -29,11 +29,13 @@ for (const path of process.argv.slice(2)) {
   const nodes = nodesOf(source);
   const tagged = nodes.filter((node) => node['resource-id']);
   const fixture = tagged.filter((node) => /^(editor|status|submit|list|row\d+)$/.test(node['resource-id']));
-  const summarize = (items) =>
-    items.map((node) => [node['resource-id'], node.text ?? '', node['content-desc'] ?? '', node.bounds]);
+  const labels = (node) => [node['resource-id'], node.text ?? '', node['content-desc'] ?? ''];
+  const summarize = (items) => items.map((node) => [...labels(node), node.bounds]);
   console.log(basename(path), {
     nodes: nodes.length,
     raw: tokens(source),
+    labelsOnly: tokens(JSON.stringify(tagged.map(labels))),
+    labelsOnlyFixture: tokens(JSON.stringify(fixture.map(labels))),
     withIds: tokens(JSON.stringify(summarize(tagged))),
     fixtureTags: fixture.length,
     fixtureOnly: tokens(JSON.stringify(summarize(fixture))),

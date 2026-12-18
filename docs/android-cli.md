@@ -74,6 +74,20 @@ requires prior knowledge and omits untagged controls. Keep the original
 locally for ambiguous matches, missing labels, state or hierarchy questions.
 Redact sensitive text before sharing any summary.
 
+For locator triage, start with `[id, text, contentDescription]`. In a
+follow-up using [phone-bars](compatibility.md#compose-page-source), all
+ID-bearing nodes cost **107 tokens** for each driver (263 with bounds),
+and **150** for CLI flat (308 with bounds). The 11 fixture tags alone
+cost 85 across all three. The updated ApkSim XML cost 1,890 tokens with
+system bars, down from 1,965 on the same dump before omitting absent
+attributes. The table above used the original default profile.
+
+For geometry, use nested CLI output. On this screen the bottom of row6
+was 1670 in CLI even though its scrollable parent ended at 1649.
+Intersecting with the parent matched both drivers at
+`[42,1502][1038,1649]`. Flat output loses that relationship. Never infer
+a fixed pixel correction from this example.
+
 Run from the repository root after `npm ci`. Supply the unformatted
 WebDriver source string or CLI JSON files from a trusted test fixture.
 

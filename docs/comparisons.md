@@ -93,3 +93,27 @@ per expression on the tall dump, median times changed by at most 1.6%
 for compound conditions, `contains()`, `matches()` and positional queries.
 Run `node test/bench/tree-cost.mjs` after building to compare fresh trees,
 reused DOMs and repeated lookups on synthetic trees.
+
+## Page Source compatibility check
+
+Compared `4aa453d` and `732af92` using [paired HTTP requests](../test/bench/paired.mjs)
+on WSL 2. Both drivers attached to the same running Compose app on the
+default profile. Each of three runs alternated the order for 12 measured
+rounds after warm-up. Values are medians across 36 batches of 100 requests.
+This isolates the XML change from the extra system views in `phone-bars`.
+
+| Operation | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Source | 157.98 | 157.61 |
+| ID | 171.68 | 171.02 |
+| Accessibility ID | 174.71 | 171.61 |
+| XPath by ID | 171.56 | 169.69 |
+| Compound XPath | 173.56 | 172.91 |
+| Element text | 154.11 | 153.34 |
+
+Individual runs varied in both directions. The small median differences
+do not establish a speedup. On a saved 700-node File Manager tree,
+serialization fell from 297,200 to 285,946 characters and from 3.25 to
+3.11 ms per call (median of 30 alternating batches of 25). A slower
+`contains()` result on a reused tree did not repeat over 150 alternating
+samples (2.46 vs 2.43 ms). These replay times exclude socket and HTTP I/O.
