@@ -10,12 +10,17 @@ test('decodes lengths in bytes, preserving binary output', () => {
   assert.deepEqual(decode(Buffer.concat([Buffer.from('OK 3\n'), body])), body);
 });
 for (const frame of ['OK 10\nabc', 'OK 1\nabc', 'OK 3', 'ERR unavailable\n']) {
-  test('rejects ' + JSON.stringify(frame), () => assert.throws(() => decode(Buffer.from(frame))));
+  test('rejects ' + JSON.stringify(frame), () =>
+    assert.throws(() => decode(Buffer.from(frame)), {name: 'UnknownError'}),
+  );
 }
 test('rejects invalid instances and multiline commands', async () => {
-  assert.throws(() => socketPath('../demo'));
-  assert.throws(() => socketPath(undefined));
-  await assert.rejects(request('unused', 'ping\nhelp'), /single command/);
+  assert.throws(() => socketPath('../demo'), {name: 'InvalidArgumentError'});
+  assert.throws(() => socketPath(undefined), {name: 'InvalidArgumentError'});
+  await assert.rejects(request('unused', 'ping\nhelp'), {
+    name: 'InvalidArgumentError',
+    message: /single command/,
+  });
 });
 
 function fixture() {
@@ -221,7 +226,23 @@ test('requires a local simulator instance name', async () => {
       alwaysMatch: {platformName: 'Android', 'appium:apksimInstance': '../outside'},
       firstMatch: [{}],
     }),
-    /Invalid instance name/,
+    {name: 'InvalidArgumentError', message: /Invalid instance name/},
+  );
+  assert.equal(driver.sessionId, null);
+});
+
+test('preserves connection failures as the cause of a failed session', async () => {
+  const driver = new ApkSimDriver();
+  const cause = new Error('connection refused');
+  driver.command = async () => {
+    throw cause;
+  };
+  await assert.rejects(
+    driver.createSession({
+      alwaysMatch: {platformName: 'Android', 'appium:apksimInstance': 'demo'},
+      firstMatch: [{}],
+    }),
+    {name: 'SessionNotCreatedError', cause},
   );
   assert.equal(driver.sessionId, null);
 });

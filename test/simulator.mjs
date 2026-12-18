@@ -2,6 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {ApkSim} from '@appium/apksim';
 
+import {launchFailure} from '../build/lib/launch.js';
 import {request, socketPath} from '../build/lib/socket.js';
 import {createRequest} from './request.mjs';
 
@@ -35,7 +36,7 @@ export async function startTrial(sim, backend, {timeoutSeconds, profile, port, m
       if (await ready().catch(() => false)) return run;
       await delay(50);
     }
-    throw Error('Launch failed: ' + diagnostic.trim());
+    throw await launchFailure(run, socket ? 'run' : 'instrument', () => diagnostic);
   } catch (err) {
     await run.stop();
     throw err;

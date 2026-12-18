@@ -4,6 +4,8 @@ import {appendFileSync, readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {availableParallelism, totalmem} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {errors} from 'appium/driver.js';
+
 import {key} from '../request.mjs';
 import {prepare, startTrial} from '../simulator.mjs';
 import {checkPort, startServer} from './server.mjs';
@@ -90,7 +92,7 @@ async function connect({slot, instance}, mode, begin, sessions) {
     assert(mode === 'tuned' ? settings.waitForIdleTimeout === 0 : settings.waitForIdleTimeout > 0);
   }
   while (!(await cmd('/source')).includes('text="Ready"')) {
-    if (now() - begin > 60000) throw Error('Missing Compose status');
+    if (now() - begin > 60000) throw new errors.TimeoutError('Missing Compose status');
     await delay(50);
   }
   return {cmd, session, ready: elapsed(begin)};

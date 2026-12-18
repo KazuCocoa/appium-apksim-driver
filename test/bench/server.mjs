@@ -1,14 +1,13 @@
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {errors} from 'appium/driver.js';
 import {net} from 'appium/support.js';
 
 import {createRequest} from '../request.mjs';
 
-export async function checkPort(port) {
-  if ((await net.checkPortStatus(port, {timeoutMs: 1000})) === 'open') {
-    throw Error('Port unavailable: ' + port);
-  }
+export function checkPort(port) {
+  return net.getFreePort({port, timeoutMs: 1000});
 }
 
 export async function startServer(port, logLevel = 'info') {
@@ -48,6 +47,8 @@ export async function startServer(port, logLevel = 'info') {
     if (await call('/status').catch(() => null)) return {pid: proc.pid, call, stop};
     await delay(100);
   }
+  const timedOut = proc.exitCode === null && proc.signalCode === null;
   await stop();
-  throw Error('Appium startup failed: ' + tail);
+  if (timedOut) throw new errors.TimeoutError('Appium startup timed out: ' + tail);
+  throw new Error('Appium exited before startup (' + (proc.signalCode ?? proc.exitCode) + '): ' + tail);
 }

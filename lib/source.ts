@@ -286,15 +286,17 @@ facade.getAllAttributes = (node, bucket) => {
 function byXPath(root: Root, selector: string) {
   // Cache only the full document, never a DOM for every possible subtree.
   const {doc, records} = 'view' in root ? buildDocument(root) : (root.document ??= buildDocument(root));
+  let nodes;
   try {
     const context = 'view' in root ? doc.documentElement : doc;
     // Evaluate directly so XPath 2 functions never pay for a failed XPath 1 pass.
-    const nodes = fontoxpath.evaluateXPathToNodes(selector, context, facade);
-    if (nodes.some((n) => n.nodeType !== 1)) throw Error('Expected view elements');
-    return nodes.filter((n) => records.has(n)).map((n) => records.get(n)!);
+    nodes = fontoxpath.evaluateXPathToNodes(selector, context, facade);
   } catch (err) {
-    throw new errors.InvalidSelectorError((err as Error).message);
+    const cause = err as Error;
+    throw new errors.InvalidSelectorError(cause.message, cause);
   }
+  if (nodes.some((n) => n.nodeType !== 1)) throw new errors.InvalidSelectorError('Expected view elements');
+  return nodes.filter((n) => records.has(n)).map((n) => records.get(n)!);
 }
 
 function canReuseXPath(selector: string) {

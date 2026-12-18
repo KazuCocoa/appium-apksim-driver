@@ -52,7 +52,9 @@ try {
   ]) {
     assert.deepEqual(await execute(script), [field]);
   }
-  await assert.rejects(execute('return ('), {code: 'javascript error'});
+  for (const script of ['return (', 'throw {stale: true}']) {
+    await assert.rejects(execute(script), {code: 'javascript error'});
+  }
   await assert.rejects(execute('return document.createElement("div")'), {code: 'stale element reference'});
   for (const [using, value] of [
     ['xpath', 'count(//input)'],
@@ -84,6 +86,15 @@ try {
     }),
     {tag: 'input', nodes: [field, button]},
   );
+  const disabled = await execute(`
+    const group = document.body.appendChild(document.createElement('fieldset'));
+    group.disabled = true;
+    return group.appendChild(document.createElement('input'));
+  `);
+  const blocked = '/element/' + disabled[key];
+  assert.equal(await cmd(blocked + '/enabled'), false);
+  await assert.rejects(cmd(blocked + '/value', {text: 'blocked'}), {code: 'element not interactable'});
+  await assert.rejects(cmd(blocked + '/clear', {}), {code: 'element not interactable'});
   const batch = await cmd('/execute/sync', {
     script:
       'return Array.from({length: 1001}, () => document.body.appendChild(document.createElement("span")))',

@@ -1,6 +1,7 @@
 import {posix} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
+import {ApkSimArgumentError} from '@appium/apksim';
 import * as api from 'appium/driver.js';
 import {PNG} from 'pngjs';
 
@@ -108,16 +109,21 @@ export class ApkSimDriver extends DeviceDriver {
         this.opts.apksimSensorPose ||
         this.opts.apksimNightMode != null
       ) {
-        throw Error('Launch options require a managed session');
+        throw new errors.InvalidArgumentError('Launch options require a managed session');
       } else {
         this.path = socketPath(this.opts.apksimInstance);
       }
       if ((await this.command('ping')).toString().trim() !== 'pong')
-        throw Error('Unexpected apksim response');
+        throw new errors.SessionNotCreatedError('Unexpected apksim response');
       return session;
     } catch (err) {
       await this.deleteSession(session[0]);
-      throw new errors.SessionNotCreatedError('Cannot connect to apksim: ' + (err as Error).message);
+      if (err instanceof errors.InvalidArgumentError || err instanceof errors.SessionNotCreatedError) {
+        throw err;
+      }
+      if (err instanceof ApkSimArgumentError) throw new errors.InvalidArgumentError(err.message, err);
+      const cause = err as Error;
+      throw new errors.SessionNotCreatedError('Cannot connect to apksim: ' + cause.message, cause);
     }
   }
 
@@ -337,7 +343,9 @@ export class ApkSimDriver extends DeviceDriver {
       const remaining = deadline - performance.now();
       if (remaining <= 0) {
         const expected = `${appWaitPackage ?? '*'}/${appWaitActivity ?? '*'}`;
-        throw Error(`Timed out waiting for ${expected}. Last window was ${packageName}/${activity}`);
+        throw new errors.TimeoutError(
+          `Timed out waiting for ${expected}. Last window was ${packageName}/${activity}`,
+        );
       }
       await wait(Math.min(POLL_INTERVAL_MS, remaining));
     }

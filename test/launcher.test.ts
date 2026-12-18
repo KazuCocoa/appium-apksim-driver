@@ -6,11 +6,26 @@ import {test} from 'node:test';
 
 import {ApkSim, ApkSimEnvironmentError} from '@appium/apksim';
 
-import {launch} from '../lib/launch.js';
+import {launch, launchFailure} from '../lib/launch.js';
 
 test('reports unsupported hosts through @appium/apksim', async (t) => {
   t.mock.method(ApkSim, 'isSupportedPlatform', () => false);
   await assert.rejects(launch({apksimInstance: 'demo', appPackage: 'demo'}), ApkSimEnvironmentError);
+});
+
+test('distinguishes launch timeout from CLI exit and retains the final diagnostic', async () => {
+  const launcher = {pid: 123, isRunning: true};
+  let diagnostic = '';
+  const exited = Promise.resolve({code: 23, signal: null}).then((result) => {
+    diagnostic = 'last line';
+    return result;
+  });
+  const run = {process: launcher, exited, async stop() {}};
+  const timeout = launchFailure(run, 'run', () => diagnostic);
+  launcher.isRunning = false;
+  const failure = launchFailure(run, 'instrument', () => diagnostic);
+  assert.equal((await timeout).name, 'TimeoutError');
+  assert.match((await failure).message, /exit code 23.*last line/);
 });
 
 for (const runner of [false, true]) {
@@ -64,7 +79,11 @@ console.error('launcher exited');
         );
       } else {
         await assert.rejects(launch(opts), /launcher exited/);
-        await assert.rejects(launch({...opts, appPackage: 'silent'}), /exit code 23/);
+        await assert.rejects(launch({...opts, appPackage: 'silent'}), {
+          name: 'ApkSimCommandError',
+          command: 'run',
+          exitCode: 23,
+        });
       }
     },
   );

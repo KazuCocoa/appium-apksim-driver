@@ -24,7 +24,7 @@ for (const invalid of [
   {},
 ]) {
   test('rejects invalid launch ' + JSON.stringify(invalid), () => {
-    assert.throws(() => appOptions({apksimInstance, ...invalid}));
+    assert.throws(() => appOptions({apksimInstance, ...invalid}), {name: 'ApkSimArgumentError'});
   });
 }
 
@@ -158,7 +158,10 @@ test('matches focused package and activity, including aliases and alternatives',
     [appPackage, '.Other'],
   ]) {
     Object.assign(driver.opts, {appWaitPackage, appWaitActivity});
-    await assert.rejects(driver.waitForActivity(), /Timed out waiting.*demo\/\.Main/);
+    await assert.rejects(driver.waitForActivity(), {
+      name: 'TimeoutError',
+      message: /Timed out waiting.*demo\/\.Main/,
+    });
   }
 });
 
