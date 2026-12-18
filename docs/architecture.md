@@ -120,3 +120,33 @@ the helper, or a signed instrumentation runner can provide it through
 `am instrument`. The runner-only mode has no native control socket.
 
 See [WebView setup](../README.md#experimental-webview-support) for helper and signing requirements.
+
+### Why the driver uses a Java bridge
+
+The driver uses `WebView.evaluateJavascript()` because ChromeDriver could
+not establish a DevTools session on the tested ApkSim build. The experimental
+TCP proxy is separate from the driver and is not shipped in the npm package.
+
+We enabled WebView debugging in a dedicated test APK on ApkSim API 37
+(Android CLI 1.1.17205650, Ubuntu 24.04 under WSL 2). The app used WebView
+145.0.7632.218. ChromeDriver 145.0.7632.117 ran on Windows.
+
+| Connection path | Observed behavior |
+| --- | --- |
+| ChromeDriver Android session | ApkSim's `adbd` did not implement `ps`, so ChromeDriver could not discover the app PID. |
+| Explicit `androidDeviceSocket` and `androidExecName` | ChromeDriver skipped PID discovery. ADB registered the forward, but `adbd` refused the `localabstract` connection when traffic arrived. |
+| `debuggerAddress` through a loopback TCP proxy | The proxy connected to the WebView Unix socket. Chromium rejected the peer before returning an HTTP response to `/json/version` or `/json/list`. |
+
+The same proxy received HTTP 200 from a control socket in the same APK.
+The app reported UID/GID 10000/10000 and observed the proxy as 1000/1000.
+Chromium's [Unix socket implementation](https://github.com/chromium/chromium/blob/145.0.7632.218/net/socket/unix_domain_server_socket_posix.cc)
+reads the connecting process's credentials with `SO_PEERCRED`.
+The [DevTools authorization check](https://github.com/chromium/chromium/blob/145.0.7632.218/content/browser/android/devtools_auth.cc)
+requires matching peer UID and GID plus either the WebView process's UID
+or an accepted Android account (`shell` or `root`). The proxy ran as a
+regular WSL user with a different UID, which explains the rejection.
+
+Revisit ChromeDriver when ApkSim provides an officially supported way for
+the host to access WebView DevTools. Verify target discovery, create a
+WebDriver session and repeat the [WebView smoke test's DOM assertions](../test/webview/smoke.mjs)
+through ChromeDriver before replacing the bridge.

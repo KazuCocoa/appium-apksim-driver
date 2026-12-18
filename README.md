@@ -216,6 +216,10 @@ including row text to detect recycled views. Identical rows can be ambiguous.
 
 ## Experimental WebView support
 
+ApkSim uses a Java bridge for WebView automation. See
+[Why the driver uses a Java bridge](docs/architecture.md#why-the-driver-uses-a-java-bridge)
+for the ChromeDriver connection tests and the limits of DevTools access.
+
 Use a managed session with `appium:apksimWebView` set to `true`.
 Include [ApkSimWebView.java](webview/ApkSimWebView.java) **only in the test
 build**. Call `io.appium.apksim.ApkSimWebView.attach(view)` on the UI thread
