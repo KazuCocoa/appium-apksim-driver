@@ -1,15 +1,14 @@
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {net} from 'appium/support.js';
+
 import {createRequest} from '../request.mjs';
 
 export async function checkPort(port) {
-  try {
-    await createRequest('http://127.0.0.1:' + port, 1000)('/status');
-  } catch (err) {
-    if (err.cause?.code === 'ECONNREFUSED') return;
+  if ((await net.checkPortStatus(port, {timeoutMs: 1000})) === 'open') {
+    throw Error('Port unavailable: ' + port);
   }
-  throw Error('Port unavailable: ' + port);
 }
 
 export async function startServer(port, logLevel = 'info') {

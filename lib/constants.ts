@@ -1,12 +1,14 @@
+import {util} from 'appium/support.js';
+
 export const WEBVIEW_RUNNER = 'io.appium.apksim.test/io.appium.apksim.WebViewRunner';
 export const NATIVE_CONTEXT = 'NATIVE_APP';
 export const WEBVIEW_PREFIX = 'WEBVIEW_';
-export const ELEMENT_KEY = 'element-6066-11e4-a52e-4f735466cecf';
+export const ELEMENT_KEY = util.W3C_WEB_ELEMENT_IDENTIFIER;
 export const MAX_ELEMENT_REFERENCES = 1000;
 export const MAX_ACTION_DURATION_MS = 5000;
 export const MAX_WINDOW_DIMENSION = 4096;
 export const LOGCAT_LINES = 500;
-export const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+export const MAX_RESPONSE_BYTES = 32 * util.MiB;
 
 export const SOCKET_TIMEOUT_MS = 10000;
 export const WEBVIEW_HANDSHAKE_TIMEOUT_MS = 3000;

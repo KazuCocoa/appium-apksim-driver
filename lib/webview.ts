@@ -4,6 +4,7 @@ import {createServer} from 'node:net';
 import {createInterface} from 'node:readline';
 
 import * as api from 'appium/driver.js';
+import {system} from 'appium/support.js';
 
 import {
   ELEMENT_KEY,
@@ -17,7 +18,7 @@ const {errors} = api;
 // Only the managed test process receives the credential. Never expose a TCP port.
 export async function openBridge() {
   // Darwin lacks Linux's abstract socket namespace. Keep the path below sun_path's limit.
-  const name = (process.platform === 'darwin' ? '/tmp/' : '') + 'apksim-' + randomUUID();
+  const name = (system.isMac() ? '/tmp/' : '') + 'apksim-' + randomUUID();
   const token = randomUUID();
   const clients = new Set<import('node:net').Socket>();
   let current: {socket: import('node:net').Socket; lines: ReturnType<typeof createInterface>} | undefined;

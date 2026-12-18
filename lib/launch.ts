@@ -1,8 +1,9 @@
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
 import {ApkSim, type StartAppOptions} from '@appium/apksim';
+import {fs} from 'appium/support.js';
 
 import {
   CLI_TIMEOUT_MS,
@@ -90,7 +91,7 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
   let temp: string | undefined;
   const release = async () => {
     running.delete(instance);
-    if (temp) await rm(temp, {recursive: true, force: true});
+    if (temp) await fs.rimraf(temp);
   };
   try {
     if (opts.fullReset && !opts.app) throw Error('fullReset requires a standalone APK');
@@ -100,7 +101,7 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
         target = {app: await installedApk(opts), appActivity: target.appActivity, profile: target.profile};
       }
       const root = dirname(dirname(path));
-      await mkdir(root, {recursive: true});
+      await fs.mkdirp(root);
       temp = await mkdtemp(join(root, 'clean-'));
       path = socketPath(basename(temp));
     }
