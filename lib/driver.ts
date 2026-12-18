@@ -8,7 +8,7 @@ import {openBridge, findWeb, webStrategies, webCommands} from './webview.js';
 import {DeviceDriver} from './device.js';
 import {launch} from './launch.js';
 import {request, socketPath} from './socket.js';
-import {snapshot, serialize, locate, attribute} from './source.js';
+import {focusedWindow, snapshot, serialize, locate, attribute} from './source.js';
 import type {Item, Tree} from './source.js';
 import type {LaunchOptions} from './launch.js';
 
@@ -294,14 +294,7 @@ export class ApkSimDriver extends DeviceDriver {
   private async windowInfo() {
     // Window titles use the same component names as dump-views. The activity
     // field may abbreviate the class, so preserve the title's spelling.
-    const {
-      windows,
-      focusedWindow,
-    }: {
-      windows: {id: number; title?: string}[];
-      focusedWindow?: number;
-    } = JSON.parse((await this.command('windows')).toString());
-    const active = windows.find((w) => w.id === focusedWindow);
+    const active = focusedWindow(JSON.parse((await this.command('windows')).toString()));
     if (active?.title?.includes('/')) {
       const [packageName, activity] = active.title.split('/');
       return {packageName, activity};
@@ -455,34 +448,50 @@ export class ApkSimDriver extends DeviceDriver {
     }
     if (source.type !== 'pointer' || source.parameters?.pointerType !== 'touch' || !source.actions.length)
       throw new errors.InvalidArgumentError('Expected a touch or key source');
-    const gestures = [];
+    const gestures: Array<number | {touch: ReturnType<typeof parseTouch>; refresh?: Step[]}> = [];
     let steps: Step[] = [];
-    for (let step of source.actions) {
+    for (const step of source.actions) {
       if (!steps.length && step.type === 'pause') {
         gestures.push(durationOf(step));
         continue;
       }
-      if (step.type === 'pointerMove' && typeof step.origin === 'object' && step.origin?.[key]) {
-        if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
-        const rect = await this.getElementRect(step.origin[key]);
-        step = {
-          ...step,
-          origin: 'viewport',
-          x: Math.floor(rect.x + rect.width / 2) + (step.x ?? 0),
-          y: Math.floor(rect.y + rect.height / 2) + (step.y ?? 0),
-        };
-      }
       steps.push(step);
       if (step.type === 'pointerUp') {
-        gestures.push(parseTouch([{...source, actions: steps}]));
+        // Validate the entire sequence before dispatch. A preceding gesture or pause
+        // may change an element's position or invalidate its reference.
+        const touch = await this.resolveTouch(source, steps);
+        const refresh = gestures.length && steps.some(elementMove) ? steps : undefined;
+        gestures.push({touch, refresh});
         steps = [];
       }
     }
     if (steps.length) throw new errors.InvalidArgumentError('Incomplete touch gesture');
     for (const gesture of gestures) {
       if (typeof gesture === 'number') await wait(gesture);
-      else await this.touch(gesture);
+      else {
+        const {touch, refresh} = gesture;
+        await this.touch(refresh ? await this.resolveTouch(source, refresh) : touch);
+      }
     }
+  }
+
+  private async resolveTouch(source: Source, steps: Step[]) {
+    const actions = [];
+    for (const step of steps) {
+      if (!elementMove(step)) {
+        actions.push(step);
+        continue;
+      }
+      if (this.context !== 'NATIVE_APP') throw new errors.UnsupportedOperationError();
+      const rect = await this.getElementRect(step.origin[key]);
+      actions.push({
+        ...step,
+        origin: 'viewport',
+        x: Math.floor(rect.x + rect.width / 2) + (step.x ?? 0),
+        y: Math.floor(rect.y + rect.height / 2) + (step.y ?? 0),
+      });
+    }
+    return parseTouch([{...source, actions}]);
   }
 
   async touch({start, path}: ReturnType<typeof parseTouch>) {
@@ -529,6 +538,10 @@ export class ApkSimDriver extends DeviceDriver {
   async getScreenshot() {
     return (await this.command('screenshot')).toString('base64');
   }
+}
+
+function elementMove(step: Step): step is Step & {origin: Record<string, string>} {
+  return step.type === 'pointerMove' && typeof step.origin === 'object' && !!step.origin?.[key];
 }
 
 function durationOf(step: Step) {

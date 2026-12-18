@@ -287,3 +287,19 @@ test('an unrelated window cannot invalidate a uniquely named window without an I
   windows.push({name: 'overlay', focused: false, root: {class: 'Text', text: 'background'}});
   assert.equal(await driver.getText(id), 'current');
 });
+
+for (const byId of [true, false]) {
+  test('window metadata and source use the same focus ' + (byId ? 'ID' : 'flag'), async () => {
+    const driver = new ApkSimDriver();
+    const windows = ['first', 'second'].map((name, id) => ({
+      ...(byId ? {id} : {focused: id === 1}),
+      title: name + '/.Main',
+      root: {class: 'Text', text: name},
+    }));
+    const dump = {windows, ...(byId ? {focusedWindow: 0} : {})};
+    driver.command = async () => Buffer.from(JSON.stringify(dump));
+    const expected = byId ? 'first' : 'second';
+    assert.equal(await driver.getCurrentPackage(), expected);
+    assert.ok((await driver.getPageSource()).includes('text="' + expected + '"'));
+  });
+}

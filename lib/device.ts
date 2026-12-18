@@ -2,7 +2,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 import * as api from 'appium/driver.js';
 
-import {isFocusedWindow, type Item, type Tree, type WindowDump} from './source.js';
+import {focusedWindow, type Item, type Tree} from './source.js';
 import type {launch} from './launch.js';
 export const constraints = {
   apksimInstance: {presence: true, isString: true},
@@ -60,8 +60,8 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
 
   async waitForWindow() {
     for (let i = 0; i < 100; i++) {
-      const {windows}: {windows: WindowDump[]} = JSON.parse((await this.command('dump-views')).toString());
-      if (windows.some((window) => isFocusedWindow(window) && window.root)) return;
+      const dump = JSON.parse((await this.command('dump-views')).toString());
+      if (focusedWindow(dump)?.root) return;
       await wait(50);
     }
     throw new errors.UnknownError('No focused window after configuration change');
@@ -204,7 +204,13 @@ export abstract class DeviceDriver extends BaseDriver<typeof constraints> {
     await this.setContext('NATIVE_APP');
     if (activate) {
       await this.process.restart();
-      await this.configureEnvironment();
+      try {
+        await this.configureEnvironment();
+      } catch (err) {
+        // A live socket would make the next activateApp skip configuration.
+        await this.process.terminate();
+        throw err;
+      }
     } else {
       await this.process.terminate();
     }

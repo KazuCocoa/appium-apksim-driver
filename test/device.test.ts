@@ -190,3 +190,64 @@ for (const source of [
     assert.deepEqual(commands, []);
   });
 }
+
+for (const change of ['moved', 'replaced']) {
+  test('rechecks a ' + change + ' element before the next tap in one action sequence', async () => {
+    const {driver, commands} = simulator();
+    driver.tree = async () =>
+      snapshot({
+        windows: [
+          {
+            root: {
+              class: 'Button',
+              id: commands.length && change === 'replaced' ? 'delete' : 'save',
+              bounds: commands.length ? [30, 40, 50, 60] : [0, 0, 20, 20],
+            },
+          },
+        ],
+      });
+    const origin = await driver.findElOrEls('id', 'save', false);
+    const tap = [
+      {type: 'pointerMove', origin, x: 0, y: 0},
+      {type: 'pointerDown', button: 0},
+      {type: 'pointerUp', button: 0},
+    ];
+    const result = driver.performActions([
+      {type: 'pointer', parameters: {pointerType: 'touch'}, actions: [...tap, ...tap]},
+    ]);
+    if (change === 'replaced') {
+      await assert.rejects(result, {name: 'StaleElementReferenceError'});
+      assert.deepEqual(commands, ['input tap 10 10']);
+    } else {
+      await result;
+      assert.deepEqual(commands, ['input tap 10 10', 'input tap 40 50']);
+    }
+  });
+}
+
+test('failed activation stops the process so retry applies the environment again', async () => {
+  const driver = new ApkSimDriver();
+  driver.packageName = 'demo';
+  let running = false;
+  let attempts = 0;
+  driver.queryAppState = async () => (running ? 4 : 1);
+  driver.process = {
+    path: '',
+    isInstalled: async () => true,
+    stop: async () => {},
+    restart: async () => {
+      running = true;
+    },
+    terminate: async () => {
+      running = false;
+    },
+  };
+  driver.configureEnvironment = async () => {
+    if (++attempts === 1) throw Error('configuration failed');
+  };
+  await assert.rejects(driver.activateApp('demo'), /configuration failed/);
+  assert.equal(running, false);
+  await driver.activateApp('demo');
+  assert.equal(attempts, 2);
+  assert.equal(running, true);
+});
