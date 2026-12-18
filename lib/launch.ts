@@ -171,7 +171,8 @@ async function start(sim: ApkSim, path: string, options: StartAppOptions, connec
     : await sim.startApp({...options, onStderrLine});
   const stop = async (graceful = false) => {
     if (graceful && run.process.isRunning) {
-      await request(path, 'quit', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => {});
+      // Instrumentation finishes when deleteSession closes the WebView bridge.
+      if (!connected) await request(path, 'quit', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => {});
       await Promise.race([run.exited, wait(LAUNCH_COMMAND_TIMEOUT_MS, null, {ref: false})]);
     }
     await run.stop();
@@ -181,7 +182,7 @@ async function start(sim: ApkSim, path: string, options: StartAppOptions, connec
     while (performance.now() < deadline) {
       if (!run.process.isRunning) break;
       if (connected) {
-        if (connected()) return () => stop();
+        if (connected()) return () => stop(true);
         await wait(50);
         continue;
       }

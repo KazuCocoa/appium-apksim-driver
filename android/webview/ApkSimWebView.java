@@ -13,6 +13,10 @@ public final class ApkSimWebView {
     private ApkSimWebView() {}
 
     public static void attach(WebView view) {
+        attach(view, () -> {});
+    }
+
+    static void attach(WebView view, Runnable onClose) {
         String name = System.getenv("APKSIM_WEB_SOCKET");
         String token = System.getenv("APKSIM_WEB_TOKEN");
         if (name == null || token == null) return;
@@ -39,6 +43,8 @@ public final class ApkSimWebView {
                 android.util.Log.w("ApkSimWebView", "Test connection closed", e);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } finally {
+                onClose.run();
             }
         }, "ApkSimWebView").start();
     }

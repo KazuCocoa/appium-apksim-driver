@@ -391,8 +391,7 @@ attributes. Element references use window and view paths plus identity attribute
 and a cache of 1,000 references or enough for the latest batch, whichever is larger. Find elements again after list recycling or layout changes.
 Multi-touch is unsupported. WebView modes are described above.
 Managed sessions use the host checks in `@appium/apksim` 1.2.0. We verified
-Linux x64, including WSL 2. The library also accepts macOS arm64, where
-this driver remains untested. On Windows, run both Appium and the CLI inside WSL 2.
+Compose and WebView on Linux x64 and macOS arm64 in GitHub Actions. On Windows, run both Appium and the CLI inside WSL 2.
 
 ### Page source compatibility
 

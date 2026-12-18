@@ -27,18 +27,19 @@ public final class WebViewRunner extends Instrumentation {
         if (intent == null) throw new IllegalStateException("No launcher activity");
         Activity activity = startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         AtomicBoolean attached = new AtomicBoolean();
+        AtomicBoolean closed = new AtomicBoolean();
         for (int attempt = 0; attempt < 150 && !attached.get(); attempt++) {
             runOnMainSync(() -> {
                 WebView view = firstWebView(activity.getWindow().getDecorView());
                 if (view != null && view.getSettings().getJavaScriptEnabled()) {
-                    ApkSimWebView.attach(view);
+                    ApkSimWebView.attach(view, () -> closed.set(true));
                     attached.set(true);
                 }
             });
             SystemClock.sleep(100);
         }
         if (!attached.get()) throw new IllegalStateException("No JavaScript-enabled WebView in launcher");
-        while (!activity.isFinishing() && !activity.isDestroyed()) SystemClock.sleep(250);
+        while (!closed.get() && !activity.isFinishing() && !activity.isDestroyed()) SystemClock.sleep(250);
         finish(Activity.RESULT_OK, new Bundle());
     }
 

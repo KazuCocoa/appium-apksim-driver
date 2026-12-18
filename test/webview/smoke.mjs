@@ -32,8 +32,8 @@ const {sessionId} = await call('/session', {
 });
 const cmd = (path, body) => call('/session/' + sessionId + path, body);
 const find = (using, value) => cmd('/element', {using, value});
+const web = 'WEBVIEW_dev.example.simcheck';
 try {
-  const web = 'WEBVIEW_dev.example.simcheck';
   let contexts;
   for (let i = 0; i < 150; i++) {
     contexts = await cmd('/contexts');
@@ -97,7 +97,7 @@ try {
     await cmd('/context', {name: 'NATIVE_APP'});
     assert.match(await cmd('/source'), /android.webkit.WebView/);
   }
-  console.log('PASS', runner ? 'instrumentation' : 'hybrid', web);
 } finally {
   await call('/session/' + sessionId, undefined, 'DELETE');
 }
+console.log('PASS', runner ? 'instrumentation' : 'hybrid', web);
