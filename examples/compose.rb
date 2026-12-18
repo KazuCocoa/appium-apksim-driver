@@ -31,6 +31,7 @@ begin
   raise 'List is not scrollable' unless list.attribute('scrollable') == 'true'
   raise 'Missing editor in source' unless driver.page_source.include?('resource-id="editor"')
 
+  driver.find_element(:id, 'row0')
   rect = list.rect
   x = rect.x + rect.width / 2
   finger = Selenium::WebDriver::Interactions.pointer(:touch, name: 'finger')
@@ -41,14 +42,17 @@ begin
   driver.action(devices: [finger]).perform
   driver.find_element(:id, 'row9')
 
+  wait = Selenium::WebDriver::Wait.new(timeout: 5)
   editor.send_keys('Hello 日本語')
+  wait.until { editor.text == 'Hello 日本語' }
   driver.find_element(:accessibility_id, 'Send').click
   result = driver.find_element(:xpath, '//*[@resource-id="status" and starts-with(@text,"Sent:")]')
-  raise "Unexpected status: #{result.text}" unless result.text == 'Sent: Hello 日本語'
+  status = result.text
+  raise "Unexpected status: #{status}" unless status == 'Sent: Hello 日本語'
 
   editor.clear
-  Selenium::WebDriver::Wait.new(timeout: 5).until { editor.text.empty? }
-  puts result.text
+  wait.until { editor.text.empty? }
+  puts status
 ensure
   driver.quit
 end

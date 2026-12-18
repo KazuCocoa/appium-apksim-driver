@@ -106,7 +106,7 @@ server**. Both runs reset the fixture's data.
 gem install appium_lib_core -v 14.5.1 --no-document
 export APKSIM_APP="$PWD/fixture/build/outputs/apk/debug/compose-check-debug.apk"
 
-# Managed ApkSim session (the CI default)
+# Managed ApkSim session
 ruby examples/compose.rb
 
 # UiAutomator2 on an Android device or emulator
@@ -117,6 +117,9 @@ Use `APPIUM_URL` to select a different server when needed (default
 `http://127.0.0.1:4723`). Only the capabilities depend on the driver.
 UiAutomator2 disables ID autocompletion for literal Compose tags.
 Both runs should print `Sent: Hello 日本語` and exit successfully.
+[CI](.github/workflows/test.yml) runs this file on every push and pull request
+with ApkSim on Appium 4.1.0 and UiAutomator2 7.0.0 on Appium 3.4.2
+using an API 35 Android Emulator.
 
 ### Managed session capabilities
 
