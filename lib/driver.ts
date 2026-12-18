@@ -2,48 +2,41 @@ import {posix} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
 import {ApkSimArgumentError} from '@appium/apksim';
-import * as api from 'appium/driver.js';
+import {DeviceSettings, errors} from 'appium/driver.js';
 import {PNG} from 'pngjs';
 
+import {
+  durationOf,
+  isElementMove,
+  keyCommands,
+  parseTouch,
+  type Source,
+  type Step,
+  type Touch,
+} from './actions.js';
 import {
   DEFAULT_APP_WAIT_MS,
   EDITOR_FOCUS_TIMEOUT_MS,
   ELEMENT_KEY,
   EXECUTE_METHOD_MAP,
-  MAX_ACTION_DURATION_MS,
   MAX_ELEMENT_REFERENCES,
   NATIVE_CONTEXT,
   NATIVE_STRATEGIES,
   POLL_INTERVAL_MS,
-  SPECIAL_KEYS,
   WEBVIEW_PREFIX,
 } from './constants.js';
-import {openBridge, findWeb, webStrategies, webCommands} from './webview.js';
 import {DeviceDriver} from './device.js';
-import {launch} from './launch.js';
+import {hasNativeLaunchOptions, launch, type LaunchOptions} from './launch.js';
 import {request, socketPath} from './socket.js';
-import {focusedWindow, snapshot, serialize, locate, attribute} from './source.js';
-import type {Item, Tree} from './source.js';
-import type {LaunchOptions} from './launch.js';
+import {attribute, focusedWindow, locate, serialize, snapshot, type Item, type Tree} from './source.js';
+import {findWeb, openBridge, webCommands, webStrategies} from './webview.js';
 
-interface Step {
-  type: string;
-  origin?: string | Record<string, string>;
-  button?: number;
-  value?: string;
-  duration?: number;
-  x?: number;
-  y?: number;
-}
-export interface Source {
-  type: string;
-  parameters?: {pointerType?: string};
-  actions: Step[];
-}
-type Point = {x: number; y: number; duration: number};
+export {parseTouch, type Source} from './actions.js';
 
-const {errors} = api;
 type ElementRef = Record<typeof ELEMENT_KEY, string>;
+
+type Gesture = number | {touch: Touch; refreshSteps?: Step[]};
+
 function identity({view, inList}: Item) {
   const values = [view.class, view.resourceId, view.id, view.testTag, view.virtualId, view.desc];
   if (inList && view.class !== 'android.widget.EditText') values.push(view.text);
@@ -58,7 +51,7 @@ export class ApkSimDriver extends DeviceDriver {
 
   static executeMethodMap = EXECUTE_METHOD_MAP;
 
-  settings = new api.DeviceSettings({enableMultiWindows: false}, async (name, value) => {
+  settings = new DeviceSettings({enableMultiWindows: false}, async (name, value) => {
     if (name === 'enableMultiWindows') {
       if (typeof value !== 'boolean')
         throw new errors.InvalidArgumentError('Expected boolean enableMultiWindows');
@@ -70,51 +63,10 @@ export class ApkSimDriver extends DeviceDriver {
     const session = await super.createSession(...args);
     try {
       if (this.opts.app || this.opts.appPackage) {
-        this.assertFeatureEnabled('apksim_launch');
-        const {appWaitDuration, appWaitActivity, appWaitPackage, apksimWebViewRunner} = this.opts;
-        if (appWaitDuration != null && (!Number.isSafeInteger(appWaitDuration) || appWaitDuration < 0))
-          throw new errors.InvalidArgumentError('Expected non-negative integer appWaitDuration');
-        if (apksimWebViewRunner && (appWaitActivity || appWaitPackage || appWaitDuration != null))
-          throw new errors.InvalidArgumentError('Activity waits require a native session');
-        if (this.opts.apksimWebView || this.opts.apksimWebViewRunner) this.bridge = await openBridge();
-        this.process = await launch(
-          this.opts as LaunchOptions,
-          this.bridge?.env,
-          this.opts.apksimWebViewRunner ? () => !!this.bridge?.connected : undefined,
-        );
-        this.path = this.process.path;
-        if (this.opts.apksimWebViewRunner) {
-          this.packageName = this.opts.appPackage;
-          this.context = WEBVIEW_PREFIX + this.packageName;
-          this.locatorStrategies = webStrategies;
-          return session;
-        }
-        if (this.opts.autoLaunch === false) {
-          this.packageName = this.opts.appPackage;
-          return session;
-        }
-        await this.configureEnvironment();
-        const focusedPackage = await this.waitForActivity();
-        this.packageName = this.opts.appPackage ?? focusedPackage;
-      } else if (
-        this.opts.appActivity ||
-        this.opts.appWaitActivity ||
-        this.opts.appWaitPackage ||
-        this.opts.appWaitDuration != null ||
-        this.opts.autoLaunch === false ||
-        this.opts.fullReset ||
-        this.opts.apksimWebViewRunner ||
-        this.opts.apksimWebView ||
-        this.opts.apksimProfile ||
-        this.opts.apksimSensorPose ||
-        this.opts.apksimNightMode != null
-      ) {
-        throw new errors.InvalidArgumentError('Launch options require a managed session');
+        await this.startManagedSession();
       } else {
-        this.path = socketPath(this.opts.apksimInstance);
+        await this.attachToInstance();
       }
-      if ((await this.command('ping')).toString().trim() !== 'pong')
-        throw new errors.SessionNotCreatedError('Unexpected apksim response');
       return session;
     } catch (err) {
       await this.deleteSession(session[0]);
@@ -127,6 +79,59 @@ export class ApkSimDriver extends DeviceDriver {
     }
   }
 
+  private get hasActivityWait() {
+    const {appWaitActivity, appWaitPackage, appWaitDuration} = this.opts;
+    return Boolean(appWaitActivity || appWaitPackage || appWaitDuration != null);
+  }
+
+  private async attachToInstance() {
+    const {apksimInstance, apksimWebViewRunner} = this.opts;
+    if (hasNativeLaunchOptions(this.opts) || this.hasActivityWait || apksimWebViewRunner) {
+      throw new errors.InvalidArgumentError('Launch options require a managed session');
+    }
+    this.path = socketPath(apksimInstance);
+    await this.checkConnection();
+  }
+
+  private async startManagedSession() {
+    this.assertFeatureEnabled('apksim_launch');
+    const {appWaitDuration, apksimWebViewRunner, apksimWebView, appPackage, autoLaunch} = this.opts;
+    if (appWaitDuration != null && (!Number.isSafeInteger(appWaitDuration) || appWaitDuration < 0)) {
+      throw new errors.InvalidArgumentError('Expected non-negative integer appWaitDuration');
+    }
+    if (apksimWebViewRunner && this.hasActivityWait) {
+      throw new errors.InvalidArgumentError('Activity waits require a native session');
+    }
+
+    if (apksimWebView || apksimWebViewRunner) this.bridge = await openBridge();
+    const runnerReady = apksimWebViewRunner ? () => !!this.bridge?.connected : undefined;
+    this.process = await launch(this.opts as LaunchOptions, this.bridge?.env, runnerReady);
+    this.path = this.process.path;
+
+    if (apksimWebViewRunner) {
+      this.packageName = appPackage;
+      this.context = WEBVIEW_PREFIX + appPackage;
+      this.locatorStrategies = webStrategies;
+      return;
+    }
+    if (autoLaunch === false) {
+      this.packageName = appPackage;
+      return;
+    }
+
+    await this.configureEnvironment();
+    const focusedPackage = await this.waitForActivity();
+    this.packageName = appPackage ?? focusedPackage;
+    await this.checkConnection();
+  }
+
+  private async checkConnection() {
+    const response = await this.command('ping');
+    if (response.toString().trim() !== 'pong') {
+      throw new errors.SessionNotCreatedError('Unexpected apksim response');
+    }
+  }
+
   async deleteSession(id?: string) {
     this.bridge?.close();
     this.bridge = undefined;
@@ -136,7 +141,9 @@ export class ApkSimDriver extends DeviceDriver {
     try {
       await this.process?.stop();
     } finally {
-      this.process = this.packageName = this.lastLogLines = undefined;
+      this.process = undefined;
+      this.packageName = undefined;
+      this.lastLogLines = undefined;
       await super.deleteSession(id);
     }
   }
@@ -467,7 +474,22 @@ export class ApkSimDriver extends DeviceDriver {
     }
     if (source.type !== 'pointer' || source.parameters?.pointerType !== 'touch' || !source.actions.length)
       throw new errors.InvalidArgumentError('Expected a touch or key source');
-    const gestures: Array<number | {touch: ReturnType<typeof parseTouch>; refresh?: Step[]}> = [];
+
+    const gestures = await this.prepareGestures(source);
+    for (const gesture of gestures) {
+      if (typeof gesture === 'number') {
+        await wait(gesture);
+        continue;
+      }
+      const {touch, refreshSteps} = gesture;
+      const resolved = refreshSteps ? await this.resolveTouch(source, refreshSteps) : touch;
+      await this.touch(resolved);
+    }
+  }
+
+  // Validate the entire sequence before sending any input.
+  private async prepareGestures(source: Source) {
+    const gestures: Gesture[] = [];
     let steps: Step[] = [];
     for (const step of source.actions) {
       if (!steps.length && step.type === 'pause') {
@@ -476,28 +498,21 @@ export class ApkSimDriver extends DeviceDriver {
       }
       steps.push(step);
       if (step.type === 'pointerUp') {
-        // Validate the entire sequence before dispatch. A preceding gesture or pause
-        // may change an element's position or invalidate its reference.
         const touch = await this.resolveTouch(source, steps);
-        const refresh = gestures.length && steps.some(elementMove) ? steps : undefined;
-        gestures.push({touch, refresh});
+        // Earlier gestures or pauses can move or invalidate an element.
+        const refreshSteps = gestures.length > 0 && steps.some(isElementMove) ? steps : undefined;
+        gestures.push({touch, refreshSteps});
         steps = [];
       }
     }
     if (steps.length) throw new errors.InvalidArgumentError('Incomplete touch gesture');
-    for (const gesture of gestures) {
-      if (typeof gesture === 'number') await wait(gesture);
-      else {
-        const {touch, refresh} = gesture;
-        await this.touch(refresh ? await this.resolveTouch(source, refresh) : touch);
-      }
-    }
+    return gestures;
   }
 
   private async resolveTouch(source: Source, steps: Step[]) {
     const actions = [];
     for (const step of steps) {
-      if (!elementMove(step)) {
+      if (!isElementMove(step)) {
         actions.push(step);
         continue;
       }
@@ -513,7 +528,7 @@ export class ApkSimDriver extends DeviceDriver {
     return parseTouch([{...source, actions}]);
   }
 
-  async touch({start, path}: ReturnType<typeof parseTouch>) {
+  async touch({start, path}: Touch) {
     if (start.duration) await wait(start.duration);
     if (!path.length) {
       await this.command(`input tap ${start.x} ${start.y}`);
@@ -557,89 +572,4 @@ export class ApkSimDriver extends DeviceDriver {
   async getScreenshot() {
     return (await this.command('screenshot')).toString('base64');
   }
-}
-
-function elementMove(step: Step): step is Step & {origin: Record<string, string>} {
-  return step.type === 'pointerMove' && typeof step.origin === 'object' && !!step.origin?.[ELEMENT_KEY];
-}
-
-function durationOf(step: Step) {
-  const duration = step.duration ?? 0;
-  if (!Number.isInteger(duration) || duration < 0 || duration > MAX_ACTION_DURATION_MS)
-    throw new errors.InvalidArgumentError(`Expected a duration of 0–${MAX_ACTION_DURATION_MS} ms`);
-  return duration;
-}
-
-function moveTo(step: Step, previous?: Point): Point {
-  const {origin = 'viewport', x, y} = step;
-  if (
-    step.type !== 'pointerMove' ||
-    typeof x !== 'number' ||
-    !Number.isSafeInteger(x) ||
-    typeof y !== 'number' ||
-    !Number.isSafeInteger(y)
-  )
-    throw new errors.InvalidArgumentError('Expected a viewport move or an offset from a previous move');
-  const base = origin === 'viewport' ? {x: 0, y: 0} : origin === 'pointer' ? previous : undefined;
-  if (!base) throw new errors.InvalidArgumentError('Relative touch moves require a previous position');
-  const left = base.x + x;
-  const top = base.y + y;
-  if (![left, top].every((v) => Number.isSafeInteger(v) && v >= 0))
-    throw new errors.InvalidArgumentError('Invalid touch coordinates');
-  return {x: left, y: top, duration: durationOf(step)};
-}
-
-/** Resolve relative moves and validate the entire gesture before sending a touch. */
-export function parseTouch(actions: Source[]) {
-  const [source] = actions;
-  const steps = source?.actions ?? [];
-  const [first, down] = steps;
-  const up = steps.at(-1);
-  if (
-    actions.length !== 1 ||
-    source?.type !== 'pointer' ||
-    source.parameters?.pointerType !== 'touch' ||
-    down?.type !== 'pointerDown' ||
-    down.button !== 0 ||
-    up?.type !== 'pointerUp' ||
-    up.button !== 0
-  )
-    throw new errors.InvalidArgumentError('Expected one complete touch gesture');
-  const start = moveTo(first);
-  const path: (Point | number)[] = [];
-  let current = start;
-  for (const step of steps.slice(2, -1)) {
-    if (step.type === 'pause') {
-      path.push(durationOf(step));
-    } else {
-      current = moveTo(step, current);
-      path.push(current);
-    }
-  }
-  return {start, path};
-}
-
-// Validate the entire sequence before sending any input. Keys cannot be held
-// across commands, and modifiers are not silently converted to literal text.
-function keyCommands(steps: Step[]) {
-  const commands = [];
-  for (let i = 0; i < steps.length; i += 2) {
-    const down = steps[i],
-      up = steps[i + 1];
-    const value = down?.value;
-    if (
-      down?.type !== 'keyDown' ||
-      up?.type !== 'keyUp' ||
-      typeof value !== 'string' ||
-      [...value].length !== 1 ||
-      value !== up.value
-    ) {
-      throw new errors.InvalidArgumentError('Expected paired keyDown and keyUp actions');
-    }
-    if (SPECIAL_KEYS.has(value)) commands.push('input key ' + SPECIAL_KEYS.get(value));
-    else if (value >= '\uE000' && value <= '\uF8FF')
-      throw new errors.InvalidArgumentError('Unsupported special key');
-    else commands.push('input text ' + JSON.stringify(value));
-  }
-  return commands;
 }

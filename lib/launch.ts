@@ -50,11 +50,25 @@ export function appOptions({app, appPackage, appActivity, apksimProfile}: Launch
     throw new ApkSimArgumentError('Invalid appActivity');
   if (app && (!isAbsolute(app) || !app.endsWith('.apk')))
     throw new ApkSimArgumentError('Expected an absolute local .apk path');
-  if (!app && !appPackage) throw new ApkSimArgumentError('Expected app or appPackage');
-  return {...(app ? {app} : {appPackage: appPackage!}), appActivity, profile: apksimProfile};
+  if (app) return {app, appActivity, profile: apksimProfile};
+  if (appPackage) return {appPackage, appActivity, profile: apksimProfile};
+  throw new ApkSimArgumentError('Expected app or appPackage');
 }
 
-const running = new Set<string>();
+// Only a managed native launch can apply these options.
+export function hasNativeLaunchOptions(opts: Partial<LaunchOptions>) {
+  return Boolean(
+    opts.appActivity ||
+    opts.autoLaunch === false ||
+    opts.fullReset ||
+    opts.apksimProfile ||
+    opts.apksimNightMode != null ||
+    opts.apksimSensorPose ||
+    opts.apksimWebView,
+  );
+}
+
+const reservedInstances = new Set<string>();
 
 async function installedApk({apksimInstance, appPackage}: LaunchOptions) {
   const sim = await createSim(apksimInstance);
@@ -76,35 +90,24 @@ async function installedApk({apksimInstance, appPackage}: LaunchOptions) {
   return join(dirname(socketPath(apksimInstance)), file);
 }
 
-export async function launch(opts: LaunchOptions, env?: Record<string, string>, connected?: () => boolean) {
+export async function launch(opts: LaunchOptions, env?: Record<string, string>, runnerReady?: () => boolean) {
   const instance = opts.apksimInstance;
   let target = appOptions(opts);
   if (opts.apksimWebViewRunner) {
-    if (
-      !connected ||
-      opts.autoLaunch === false ||
-      opts.appActivity ||
-      opts.fullReset ||
-      !opts.appPackage ||
-      opts.app ||
-      opts.noReset === false ||
-      opts.apksimProfile ||
-      opts.apksimNightMode != null ||
-      opts.apksimSensorPose ||
-      opts.apksimWebView
-    ) {
+    const usesInstalledPackage = opts.appPackage && !opts.app && opts.noReset !== false;
+    if (!runnerReady || !usesInstalledPackage || hasNativeLaunchOptions(opts)) {
       throw new ApkSimArgumentError(
         'WebView runner requires an installed appPackage and no other launch options',
       );
     }
   }
   let path = socketPath(instance);
-  if (running.has(instance)) throw new ApkSimEnvironmentError('Instance already in use');
-  running.add(instance);
-  let temp: string | undefined;
+  if (reservedInstances.has(instance)) throw new ApkSimEnvironmentError('Instance already in use');
+  reservedInstances.add(instance);
+  let cleanDir: string | undefined;
   const release = async () => {
-    running.delete(instance);
-    if (temp) await fs.rimraf(temp);
+    reservedInstances.delete(instance);
+    if (cleanDir) await fs.rimraf(cleanDir);
   };
   try {
     if (opts.fullReset && !opts.app) throw new ApkSimArgumentError('fullReset requires a standalone APK');
@@ -115,13 +118,13 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
       }
       const root = dirname(dirname(path));
       await fs.mkdirp(root);
-      temp = await mkdtemp(join(root, 'clean-'));
-      path = socketPath(basename(temp));
+      cleanDir = await mkdtemp(join(root, 'clean-'));
+      path = socketPath(basename(cleanDir));
     }
-    const sim = await createSim(temp ? basename(temp) : instance);
+    const sim = await createSim(cleanDir ? basename(cleanDir) : instance);
     const isInstalled = async (appId: string) => (await sim.listPackages()).includes(appId);
-    const open = (options: StartAppOptions) => start(sim, path, {...options, env}, connected);
-    let stop: (() => Promise<void>) | undefined;
+    const startApp = (options: StartAppOptions) => startAndWait(sim, path, {...options, env}, runnerReady);
+    let stopApp: (() => Promise<void>) | undefined;
     if (opts.autoLaunch === false) {
       if (!opts.appPackage) throw new ApkSimArgumentError('autoLaunch=false requires appPackage');
       await ensureStopped(path);
@@ -129,23 +132,23 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
       if (!(await isInstalled(opts.appPackage)))
         throw new ApkSimArgumentError('Package is not installed: ' + opts.appPackage);
     } else {
-      stop = await open(target);
+      stopApp = await startApp(target);
     }
-    // activateApp starts the package launcher, independent of the initial activity.
+
     return {
       path,
       isInstalled,
       async terminate() {
-        await stop?.();
-        stop = undefined;
+        await stopApp?.();
+        stopApp = undefined;
       },
       async restart() {
         await this.terminate();
-        stop = await open(
-          opts.appPackage
-            ? {appPackage: opts.appPackage, profile: target.profile}
-            : {...target, appActivity: undefined},
-        );
+        // activateApp always opens the launcher, even after starting a specific activity.
+        const launcher = opts.appPackage
+          ? {appPackage: opts.appPackage, profile: target.profile}
+          : {...target, appActivity: undefined};
+        stopApp = await startApp(launcher);
       },
       async stop() {
         try {
@@ -171,13 +174,25 @@ async function ensureStopped(path: string) {
   throw new ApkSimEnvironmentError('Instance already running. Attach without app or appPackage');
 }
 
-async function start(sim: ApkSim, path: string, options: StartAppOptions, connected?: () => boolean) {
+async function hasViewRoot(path: string) {
+  const dump = await request(path, 'dump-views', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => null);
+  if (!dump) return false;
+  const {windows} = JSON.parse(dump.toString());
+  return windows.some((window: {root?: object}) => window.root);
+}
+
+async function startAndWait(
+  sim: ApkSim,
+  path: string,
+  options: StartAppOptions,
+  runnerReady?: () => boolean,
+) {
   await ensureStopped(path);
   let diagnostic = '';
   const onStderrLine = (line: string) => {
     diagnostic = (diagnostic + line + '\n').slice(-1000);
   };
-  const run = connected
+  const run = runnerReady
     ? await sim.startInstrumentation({
         component: WEBVIEW_RUNNER,
         extras: {appPackage: options.appPackage!},
@@ -185,31 +200,26 @@ async function start(sim: ApkSim, path: string, options: StartAppOptions, connec
         onStderrLine,
       })
     : await sim.startApp({...options, onStderrLine});
-  const stop = async (graceful = false) => {
-    if (graceful && run.process.isRunning) {
+
+  async function stopApp() {
+    if (run.process.isRunning) {
       // Instrumentation finishes when deleteSession closes the WebView bridge.
-      if (!connected) await request(path, 'quit', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => {});
+      if (!runnerReady) await request(path, 'quit', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => {});
       await Promise.race([run.exited, wait(LAUNCH_COMMAND_TIMEOUT_MS, null, {ref: false})]);
     }
     await run.stop();
-  };
+  }
+
   try {
     const deadline = performance.now() + LAUNCH_TIMEOUT_MS;
-    while (performance.now() < deadline) {
-      if (!run.process.isRunning) break;
-      if (connected) {
-        if (connected()) return () => stop(true);
-        await wait(50);
-        continue;
-      }
-      const dump = await request(path, 'dump-views', LAUNCH_COMMAND_TIMEOUT_MS).catch(() => null);
-      if (dump && JSON.parse(dump.toString()).windows.some((w: {root?: object}) => w.root))
-        return () => stop(true);
-      await wait(40);
+    while (run.process.isRunning && performance.now() < deadline) {
+      const ready = runnerReady ? runnerReady() : await hasViewRoot(path);
+      if (ready) return stopApp;
+      await wait(runnerReady ? 50 : 40);
     }
-    throw await launchFailure(run, connected ? 'instrument' : 'run', () => diagnostic);
+    throw await launchFailure(run, runnerReady ? 'instrument' : 'run', () => diagnostic);
   } catch (err) {
-    await stop();
+    await run.stop();
     throw err;
   }
 }

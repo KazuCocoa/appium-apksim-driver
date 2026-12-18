@@ -71,8 +71,8 @@ side and checks the reply header and payload length.
 | Screenshot | Read PNG bytes from `screenshot` and encode the WebDriver response in Node.js. |
 | App state | Check reachability with `ping`. Managed sessions can also query installed packages through the CLI. |
 
-See [driver commands](../lib/driver.ts), [device commands](../lib/device.ts)
-and [source and XPath](../lib/source.ts).
+See [driver commands](../lib/driver.ts), [device commands](../lib/device.ts),
+[W3C action parsing](../lib/actions.ts) and [source and XPath](../lib/source.ts).
 
 ## From lookup to click
 

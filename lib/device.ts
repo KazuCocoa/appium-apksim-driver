@@ -1,8 +1,9 @@
 import {setTimeout as wait} from 'node:timers/promises';
 
-import * as api from 'appium/driver.js';
+import {BaseDriver, errors} from 'appium/driver.js';
 
 import {
+  APP_STATE,
   CAPABILITY_CONSTRAINTS,
   LOGCAT_LINES,
   MAX_WINDOW_DIMENSION,
@@ -11,8 +12,6 @@ import {
 } from './constants.js';
 import {focusedWindow, type Item, type Tree} from './source.js';
 import type {launch} from './launch.js';
-
-const {BaseDriver, errors} = api;
 
 export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAINTS> {
   desiredCapConstraints = CAPABILITY_CONSTRAINTS;
@@ -28,7 +27,8 @@ export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAI
   resetElements() {
     this.refs.clear();
     this.idsByPath.clear();
-    this.lastDump = this.lastTree = undefined;
+    this.lastDump = undefined;
+    this.lastTree = undefined;
   }
 
   abstract command(line: string): Promise<Buffer>;
@@ -175,23 +175,26 @@ export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAI
     if (this.opts.apksimWebViewRunner) throw new errors.UnsupportedOperationError();
     this.packageName ||= await this.getCurrentPackage();
     if (appId !== this.packageName) {
-      if (this.process && !(await this.isAppInstalled(appId))) return 0;
+      if (this.process && !(await this.isAppInstalled(appId))) return APP_STATE.NOT_INSTALLED;
       throw new errors.UnsupportedOperationError('Only the session package is supported');
     }
     try {
-      return (await this.command('ping')).toString().trim() === 'pong' ? 4 : 1;
+      const response = await this.command('ping');
+      return response.toString().trim() === 'pong' ? APP_STATE.FOREGROUND : APP_STATE.NOT_RUNNING;
     } catch (err) {
-      if (['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes((err as NodeJS.ErrnoException).code ?? ''))
-        return this.process && !(await this.isAppInstalled(appId)) ? 0 : 1;
-      throw err;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (!code || !['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes(code)) throw err;
+      if (this.process && !(await this.isAppInstalled(appId))) return APP_STATE.NOT_INSTALLED;
+      return APP_STATE.NOT_RUNNING;
     }
   }
 
   async changeApp(appId: string, activate: boolean) {
     if (!this.process) throw new errors.UnsupportedOperationError('A managed session is required');
     const state = await this.queryAppState(appId);
-    if (state === 0) throw new errors.InvalidArgumentError('Package is not installed: ' + appId);
-    const running = state === 4;
+    if (state === APP_STATE.NOT_INSTALLED)
+      throw new errors.InvalidArgumentError('Package is not installed: ' + appId);
+    const running = state === APP_STATE.FOREGROUND;
     if (activate === running) return false;
     this.resetElements();
     this.lastLogLines = undefined;

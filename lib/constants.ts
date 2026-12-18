@@ -1,5 +1,11 @@
 import {util} from 'appium/support.js';
 
+export const APP_STATE = {
+  NOT_INSTALLED: 0,
+  NOT_RUNNING: 1,
+  FOREGROUND: 4,
+} as const;
+
 export const WEBVIEW_RUNNER = 'io.appium.apksim.test/io.appium.apksim.WebViewRunner';
 export const NATIVE_CONTEXT = 'NATIVE_APP';
 export const WEBVIEW_PREFIX = 'WEBVIEW_';

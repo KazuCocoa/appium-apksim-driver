@@ -1,5 +1,5 @@
 import {DOMImplementation} from '@xmldom/xmldom';
-import * as api from 'appium/driver.js';
+import {errors} from 'appium/driver.js';
 import fontoxpath, {type IDomFacade} from 'fontoxpath';
 
 import {
@@ -57,7 +57,6 @@ export type Tree = ReturnType<typeof snapshot> & {
   xml?: string;
   lastXPath?: {selector: string; items: Item[]; reusable?: boolean};
 };
-const {errors} = api;
 function clipped(bounds?: number[], parent?: number[]) {
   if (!bounds || !parent) return bounds;
   return [
@@ -178,34 +177,34 @@ function attributes(item: Root | Item): Record<string, unknown> {
       height,
     };
   }
-  const {view: v, cls, bounds, index, packageName, id} = item;
+  const {view, cls, bounds, index, packageName, id} = item;
   const [x, y, r, b] = bounds ?? [];
   return {
     index,
     package: packageName,
     class: cls,
-    text: visibleText(v),
+    text: visibleText(view),
     'resource-id': id,
-    'content-desc': v.desc ?? '',
-    checkable: v.checkable ?? v.checked != null,
-    checked: v.checked ?? false,
-    clickable: v.clickable ?? false,
-    enabled: v.enabled ?? false,
-    focusable: v.focusable ?? Boolean(v.virtual && v.clickable),
-    focused: v.focused ?? false,
-    'long-clickable': v.longClickable ?? (cls === 'android.widget.EditText' && !!v.enabled),
-    password: v.password ?? false,
-    scrollable: isScrollable(v),
-    selected: v.selected ?? false,
+    'content-desc': view.desc ?? '',
+    checkable: view.checkable ?? view.checked != null,
+    checked: view.checked ?? false,
+    clickable: view.clickable ?? false,
+    enabled: view.enabled ?? false,
+    focusable: view.focusable ?? Boolean(view.virtual && view.clickable),
+    focused: view.focused ?? false,
+    'long-clickable': view.longClickable ?? (cls === 'android.widget.EditText' && !!view.enabled),
+    password: view.password ?? false,
+    scrollable: isScrollable(view),
+    selected: view.selected ?? false,
     bounds: bounds ? '[' + x + ',' + y + '][' + r + ',' + b + ']' : '',
     displayed: true,
-    'accessibility-focused': v.accessibilityFocused,
-    'important-for-accessibility': v.importantForAccessibility,
-    'screen-reader-focusable': v.screenReaderFocusable,
-    'content-invalid': v.contentInvalid,
-    'input-type': v.inputType,
-    hint: v.hint,
-    error: v.error,
+    'accessibility-focused': view.accessibilityFocused,
+    'important-for-accessibility': view.importantForAccessibility,
+    'screen-reader-focusable': view.screenReaderFocusable,
+    'content-invalid': view.contentInvalid,
+    'input-type': view.inputType,
+    hint: view.hint,
+    error: view.error,
   };
 }
 
@@ -283,7 +282,7 @@ facade.getAllAttributes = (node, bucket) => {
   return fontoxpath.domFacade.getAllAttributes(node, bucket);
 };
 
-function byXPath(root: Root, selector: string) {
+function evaluateXPath(root: Root, selector: string) {
   // Cache only the full document, never a DOM for every possible subtree.
   const {doc, records} = 'view' in root ? buildDocument(root) : (root.document ??= buildDocument(root));
   let nodes;
@@ -317,31 +316,35 @@ function canReuseXPath(selector: string) {
   }
 }
 
-export function locate(tree: Tree, strategy: string, selector: string, context?: Item) {
-  if (strategy === 'xpath') {
-    // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
-    const exact = !context && /^\/\/\*\[@([a-z-]+)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
-    if (exact) {
-      const [, name, quoted, singleQuoted] = exact;
-      return tree.all.filter((item) => xmlAttribute(item, name) === (quoted ?? singleQuoted));
-    }
-    if (context) return byXPath(context, selector);
-    const last = tree.lastXPath;
-    if (last?.selector === selector) {
-      last.reusable ??= canReuseXPath(selector);
-      if (last.reusable) return last.items;
-      return byXPath(tree.root, selector);
-    }
-    const items = byXPath(tree.root, selector);
-    tree.lastXPath = {selector, items};
-    return items;
+function locateByXPath(tree: Tree, selector: string, context?: Item) {
+  if (context) return evaluateXPath(context, selector);
+
+  // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
+  const exact = /^\/\/\*\[@([a-z-]+)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
+  if (exact) {
+    const [, name, quoted, singleQuoted] = exact;
+    return tree.all.filter((item) => xmlAttribute(item, name) === (quoted ?? singleQuoted));
   }
-  const match: (item: Item) => boolean =
-    strategy === 'id'
-      ? (item) => item.id === selector
-      : strategy === 'class name'
-        ? (item) => item.cls === selector
-        : (item) => item.view.desc === selector;
+
+  const last = tree.lastXPath;
+  if (last?.selector === selector) {
+    last.reusable ??= canReuseXPath(selector);
+    if (last.reusable) return last.items;
+    return evaluateXPath(tree.root, selector);
+  }
+  const items = evaluateXPath(tree.root, selector);
+  tree.lastXPath = {selector, items};
+  return items;
+}
+
+export function locate(tree: Tree, strategy: string, selector: string, context?: Item) {
+  if (strategy === 'xpath') return locateByXPath(tree, selector, context);
+
   const prefix = context && context.path + '.';
-  return tree.all.filter((item) => (!prefix || item.path.startsWith(prefix)) && match(item));
+  return tree.all.filter((item) => {
+    if (prefix && !item.path.startsWith(prefix)) return false;
+    if (strategy === 'id') return item.id === selector;
+    if (strategy === 'class name') return item.cls === selector;
+    return item.view.desc === selector;
+  });
 }

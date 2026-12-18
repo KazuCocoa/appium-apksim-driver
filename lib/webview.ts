@@ -1,9 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
-import {createServer} from 'node:net';
+import {createServer, type Socket} from 'node:net';
 import {createInterface} from 'node:readline';
 
-import * as api from 'appium/driver.js';
+import {errors} from 'appium/driver.js';
 import {system} from 'appium/support.js';
 
 import {
@@ -13,15 +13,13 @@ import {
   WEBVIEW_HANDSHAKE_TIMEOUT_MS,
 } from './constants.js';
 
-const {errors} = api;
-
 // Only the managed test process receives the credential. Never expose a TCP port.
 export async function openBridge() {
   // Darwin lacks Linux's abstract socket namespace. Keep the path below sun_path's limit.
   const name = (system.isMac() ? '/tmp/' : '') + 'apksim-' + randomUUID();
   const token = randomUUID();
-  const clients = new Set<import('node:net').Socket>();
-  let current: {socket: import('node:net').Socket; lines: ReturnType<typeof createInterface>} | undefined;
+  const clients = new Set<Socket>();
+  let current: {socket: Socket; lines: ReturnType<typeof createInterface>} | undefined;
   const server = createServer((socket) => {
     clients.add(socket);
     socket.on('error', () => socket.destroy());
@@ -155,23 +153,22 @@ export async function findWeb(
 }
 
 export const webCommands = {
-  getText: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => e.innerText ?? e.textContent,
-  getName: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => e.localName,
+  getText: (e: HTMLElement) => e.innerText ?? e.textContent,
+  getName: (e: HTMLElement) => e.localName,
   getAttribute: (e: Element, name: string) => e.getAttribute(name),
-  elementDisplayed: (e: HTMLElement & {selected?: boolean; checked?: boolean}) =>
-    e.checkVisibility({visibilityProperty: true, opacityProperty: true}),
-  elementEnabled: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => !e.matches(':disabled'),
+  elementDisplayed: (e: HTMLElement) => e.checkVisibility({visibilityProperty: true, opacityProperty: true}),
+  elementEnabled: (e: HTMLElement) => !e.matches(':disabled'),
   elementSelected: (e: HTMLElement & {selected?: boolean; checked?: boolean}) =>
     Boolean(e.selected || e.checked),
-  click: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => {
+  click: (e: HTMLElement) => {
     e.scrollIntoView({block: 'center'});
     e.click();
   },
-  getElementRect: (e: HTMLElement & {selected?: boolean; checked?: boolean}) => {
+  getElementRect: (e: HTMLElement) => {
     const {x, y, width, height} = e.getBoundingClientRect();
     return {x: x + scrollX, y: y + scrollY, width, height};
   },
-  value: (e: HTMLInputElement, text: string | null) => {
+  value: (e: HTMLInputElement | HTMLTextAreaElement, text: string | null) => {
     if (!e.matches('input:read-write, textarea:read-write')) return false;
     e.focus();
     e.value = text === null ? '' : e.value + text;

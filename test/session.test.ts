@@ -28,6 +28,24 @@ for (const invalid of [
   });
 }
 
+for (const [name, value] of Object.entries({autoLaunch: false, apksimNightMode: false, appWaitDuration: 0})) {
+  test(`rejects ${name}=${value} when attaching to an existing instance`, async () => {
+    const driver = new ApkSimDriver();
+    await assert.rejects(
+      driver.createSession({
+        alwaysMatch: {
+          platformName: 'Android',
+          'appium:apksimInstance': apksimInstance,
+          ['appium:' + name]: value,
+        },
+        firstMatch: [{}],
+      }),
+      {name: 'InvalidArgumentError', message: /managed session/},
+    );
+    assert.equal(driver.sessionId, null);
+  });
+}
+
 test('reads the focused component without requesting the view hierarchy', async () => {
   const driver = new ApkSimDriver();
   const windows = [
