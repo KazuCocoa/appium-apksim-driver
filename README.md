@@ -37,7 +37,12 @@ Managed launches there raise `ApkSimEnvironmentError` before CLI discovery.
 | macOS 15 arm64 | ApkSim on Appium 4.1.0, driver tests, Ruby Compose and WebView, hybrid and instrumentation checks |
 | Ubuntu 24.04 x64 | Same ApkSim coverage as macOS |
 | Ubuntu 24.04 x64 with Android Emulator API 35 | UiAutomator2 7.0.0 on Appium 3.4.2, shared Ruby Compose and WebView tests |
+| Windows Server 2025 x64 with WSL 2 | Ubuntu 24.04 x64, ApkSim on Appium 4, driver tests, shared Ruby Compose and WebView tests, hybrid and instrumentation checks |
 | Windows Server 2025 x64 | Native TypeScript build, unit tests, unsupported-host error and local driver registration. Unix socket and launcher integration tests are skipped. |
+
+CI builds the test APKs once on Ubuntu and shares them across all four
+Android jobs. The WSL job checks the Linux kernel version and runs Node.js,
+Ruby, Appium and the Android CLI inside the distribution.
 
 Local performance measurements used Ubuntu 24.04 x64 under WSL 2.
 The [benchmark results](docs/comparisons.md) apply to that environment.
@@ -329,7 +334,7 @@ APKSIM_WEB_RUNNER=web-test node test/webview/smoke.mjs
 
 ### Run the shared Ruby WebView test
 
-The three [Android integration jobs](.github/workflows/test.yml) run [examples/webview.rb](examples/webview.rb) with
+The four [Android integration jobs](.github/workflows/test.yml) run [examples/webview.rb](examples/webview.rb) with
 `appium_lib_core` against the same hybrid fixture. Only the
 [capabilities](examples/android.rb) vary. The test enters the WebView,
 checks the title and source, finds elements by CSS and XPath, enters

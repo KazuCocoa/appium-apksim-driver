@@ -22,7 +22,62 @@ jobs:
           APPIUM_HOME: ${{ runner.temp }}/appium-home
         run: node node_modules/appium/index.js driver install --source=local "$PWD"
 
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.9.1'
+      - uses: android-actions/setup-android@v4
+      - name: Build Compose and WebView fixtures
+        run: |
+          sdkmanager "platforms;android-35" "platforms;android-37.0" "build-tools;36.0.0"
+          mkdir -p .lab/build
+          keytool -genkeypair -keystore .lab/build/test.keys -storepass android -keypass android -alias debug -keyalg RSA -dname CN=Test -validity 30
+          gradle -p test/fixtures/compose assembleDebug
+          export TEST_KEYSTORE="$PWD/.lab/build/test.keys" TEST_STORE_PASS=android
+          bash test/webview/build.sh fixtures
+          cp test/fixtures/compose/build/outputs/apk/debug/compose-check-debug.apk fixtures/compose.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-fixtures
+          path: fixtures/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  wsl:
+    name: ApkSim (Windows x64, WSL 2)
+    needs: fixtures
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-fixtures
+          path: fixtures
+      - name: Start Ubuntu 24.04 on WSL 2
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          wsl --set-default-version 2
+          wsl --install --web-download --no-launch -d Ubuntu-24.04
+          wsl -d Ubuntu-24.04 -u root -- uname -r
+      - name: Run ApkSim inside WSL 2
+        run: wsl -d Ubuntu-24.04 -u root -- bash test/ci/wsl.sh
+
   test:
+    needs: fixtures
     name: ${{ matrix.driver }} (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -31,16 +86,13 @@ jobs:
           - driver: ApkSim
             os: ubuntu-24.04
             platform: linux_x86_64
-            sha256: 9f1f16d70fb7b760920750161a51d2b91f82af6493b04b8c06c6cad938d7bd3d
           - driver: ApkSim
             os: macos-15
             platform: darwin_arm64
-            sha256: 700b00634cbf14b0c86772df34000cb4d4f3737adb155b50475b6a98f65651d5
           - driver: UiAutomator2
             os: ubuntu-24.04
     env:
       AUTOMATION_NAME: ${{ matrix.driver }}
-      APKSIM_APP: ${{ github.workspace }}/test/fixtures/compose/build/outputs/apk/debug/compose-check-debug.apk
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -56,46 +108,23 @@ jobs:
         run: |
           npm ci
           npm test
-      - uses: actions/setup-java@v6
+      - uses: actions/download-artifact@v8
         with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '9.9.1'
-      - uses: android-actions/setup-android@v4
-      - name: Build Compose fixture
-        run: |
-          sdkmanager "platforms;android-35" "platforms;android-37.0" "build-tools;36.0.0"
-          mkdir -p .lab/build
-          keytool -genkeypair -keystore .lab/build/test.keys -storepass android -keypass android -alias debug -keyalg RSA -dname CN=Test -validity 30
-          gradle -p test/fixtures/compose assembleDebug
+          name: android-fixtures
+          path: fixtures
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
-      - run: gem install appium_lib_core -v 14.5.1 --no-document
+      - uses: android-actions/setup-android@v4
+        if: matrix.driver == 'UiAutomator2'
       - name: Set up Appium environment
+        if: matrix.driver == 'UiAutomator2'
         run: echo "APPIUM_HOME=$RUNNER_TEMP/appium-home" >> "$GITHUB_ENV"
       - name: Install Linux graphics libraries for headless WebView
         if: matrix.platform == 'linux_x86_64'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
-      - name: Install ApkSim on Appium 4
-        if: matrix.driver == 'ApkSim'
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          SHA256: ${{ matrix.sha256 }}
-        run: |
-          test "$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m)" = "$PLATFORM"
-          ANDROID_CLI="$RUNNER_TEMP/android"
-          echo "ANDROID_CLI=$ANDROID_CLI" >> "$GITHUB_ENV"
-          curl -fsSL --retry 3 "https://dl.google.com/android/cli/1.1.17205650/$PLATFORM/android" -o "$ANDROID_CLI"
-          echo "$SHA256  $ANDROID_CLI" | shasum -a 256 -c -
-          chmod +x "$ANDROID_CLI"
-          ANDROID_CLI_APKSIM=1 "$ANDROID_CLI" --no-metrics apksim -- version
-          node node_modules/appium/index.js driver install --source=local "$PWD"
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Install UiAutomator2 on Appium 3 and create API 35 emulator
         if: matrix.driver == 'UiAutomator2'
         run: |
@@ -109,23 +138,6 @@ jobs:
           echo no | avdmanager create avd -n compose -k "$image" -d pixel_2
           echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
       - name: Run shared Ruby Compose and WebView tests
-        run: |
-          args=(--address 127.0.0.1)
-          if [[ "$AUTOMATION_NAME" == UiAutomator2 ]]; then
-            "$ANDROID_HOME/emulator/emulator" -avd compose -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
-            emulator=$!
-            args+=(--allow-insecure uiautomator2:chromedriver_autodownload)
-            trap 'kill "$emulator" || true' EXIT
-            timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
-            adb shell input keyevent 82
-          else
-            export DROIDSIM_WEBVIEW=1 LIBGL_ALWAYS_SOFTWARE=1
-            args+=(--allow-insecure apksim:apksim_launch)
-          fi
-          appium "${args[@]}" &
-          server=$!
-          trap 'kill "$server" ${emulator:-} || true' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4723/status
-          ruby examples/compose.rb
-          export TEST_KEYSTORE="$PWD/.lab/build/test.keys" TEST_STORE_PASS=android
-          bash test/webview/run.sh
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: bash test/ci/run.sh
