@@ -81,7 +81,15 @@ jobs:
             timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
             adb shell input keyevent 82
           else
-            export DROIDSIM_WEBVIEW=1
+            export DROIDSIM_WEBVIEW=1 LIBGL_ALWAYS_SOFTWARE=1
+            ldconfig -p | grep -E 'lib(EGL|GLES|GLX)' || true
+            export REAL_ANDROID_CLI="$ANDROID_CLI"
+            export ANDROID_CLI="$RUNNER_TEMP/trace-android"
+            cat > "$ANDROID_CLI" <<'SH'
+          #!/usr/bin/env bash
+          exec "$REAL_ANDROID_CLI" "$@" 2> >(tee -a "$RUNNER_TEMP/apksim.log" >&2)
+          SH
+            chmod +x "$ANDROID_CLI"
             args+=(--allow-insecure apksim:apksim_launch)
           fi
           appium "${args[@]}" &
@@ -91,5 +99,8 @@ jobs:
           ruby examples/compose.rb
           if [[ "$AUTOMATION_NAME" == ApkSim ]]; then
             export TEST_KEYSTORE="$PWD/.lab/build/test.keys" TEST_STORE_PASS=android
-            bash test/webview/run.sh
+            bash test/webview/run.sh || {
+              grep -iE 'fatal|signal [0-9]|abort|renderer=|webviewfactory|chromium|crash|tombstone|droidsim-gpu|fault|libgles|libegl' "$RUNNER_TEMP/apksim.log" | cut -c1-280 | tail -70
+              exit 1
+            }
           fi
