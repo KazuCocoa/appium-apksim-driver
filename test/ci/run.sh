@@ -21,11 +21,15 @@ fi
 
 args=(--address 127.0.0.1)
 if [[ "$AUTOMATION_NAME" == UiAutomator2 ]]; then
-  "$ANDROID_HOME/emulator/emulator" -avd compose -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
+  "$ANDROID_HOME/emulator/emulator" -avd compose -port 5554 -no-window -no-audio -no-snapshot \
+    -no-boot-anim -memory 4096 -gpu swiftshader_indirect &
   emulator=$!
   args+=(--allow-insecure uiautomator2:chromedriver_autodownload)
   trap 'kill "$emulator" || true' EXIT
   timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
+  # Both fixtures are local. Keep background network activity out of the emulator.
+  adb shell svc wifi disable
+  adb shell svc data disable
   adb shell input keyevent 82
 else
   export DROIDSIM_WEBVIEW=1 LIBGL_ALWAYS_SOFTWARE=1
