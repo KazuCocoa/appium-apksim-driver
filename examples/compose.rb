@@ -11,7 +11,9 @@ begin
   raise 'Editor unavailable' unless editor.displayed? && editor.enabled?
   list = driver.find_element(:id, 'list')
   raise 'List is not scrollable' unless list.attribute('scrollable') == 'true'
-  raise 'Missing editor in source' unless driver.page_source.include?('resource-id="editor"')
+  source = driver.page_source
+  File.write(ENV['COMPOSE_SOURCE'], source) if ENV['COMPOSE_SOURCE']
+  raise 'Missing editor in source' unless source.include?('resource-id="editor"')
 
   driver.find_element(:id, 'row0')
   rect = list.rect

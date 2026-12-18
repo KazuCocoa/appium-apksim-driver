@@ -7,6 +7,7 @@
  * @module launch
  */
 
+import {fileURLToPath} from 'node:url';
 import {mkdtemp} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -59,8 +60,12 @@ export function appOptions({app, appPackage, appActivity, apksimProfile}: Launch
     throw new ApkSimArgumentError('Invalid appActivity');
   if (app && (!isAbsolute(app) || !app.endsWith('.apk')))
     throw new ApkSimArgumentError('Expected an absolute local .apk path');
-  if (app) return {app, appActivity, profile: apksimProfile};
-  if (appPackage) return {appPackage, appActivity, profile: apksimProfile};
+  // Match the emulator's insets at layout time. Never accept a client-supplied file path.
+  const profile = apksimProfile === 'phone-bars'
+    ? fileURLToPath(new URL('../../android/profiles/phone-bars.json', import.meta.url))
+    : apksimProfile;
+  if (app) return {app, appActivity, profile};
+  if (appPackage) return {appPackage, appActivity, profile};
   throw new ApkSimArgumentError('Expected app or appPackage');
 }
 

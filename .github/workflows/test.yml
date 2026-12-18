@@ -76,6 +76,13 @@ jobs:
       - name: Run ApkSim inside WSL 2
         run: wsl -d Ubuntu-24.04 -u root -- bash test/ci/wsl.sh
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source-ApkSim-wsl
+          path: compose.xml
+          retention-days: 1
+          if-no-files-found: error
+
   test:
     needs: fixtures
     name: ${{ matrix.driver }} (${{ matrix.os }})
@@ -141,3 +148,34 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
         run: bash test/ci/run.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source-${{ matrix.driver }}-${{ matrix.os }}
+          path: compose.xml
+          retention-days: 1
+          if-no-files-found: error
+
+  compare:
+    name: Compare Compose Page Sources
+    needs: [test, wsl]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: source-*
+          path: sources
+      - run: |
+          node test/ci/compare-source.mjs \
+            sources/source-UiAutomator2-ubuntu-24.04/compose.xml \
+            sources/source-ApkSim-ubuntu-24.04/compose.xml \
+            sources/source-ApkSim-macos-15/compose.xml \
+            sources/source-ApkSim-wsl/compose.xml

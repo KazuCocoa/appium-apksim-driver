@@ -68,7 +68,7 @@ export const SENSOR_POSES = [
   'face-down',
 ];
 
-export const DEVICE_PROFILES = ['phone', 'phone-small', 'foldable', 'tablet', 'tv', 'wear', 'auto'];
+export const DEVICE_PROFILES = ['phone', 'phone-bars', 'phone-small', 'foldable', 'tablet', 'tv', 'wear', 'auto'];
 
 export const NATIVE_STRATEGIES = ['id', 'class name', 'accessibility id', 'xpath'];
 

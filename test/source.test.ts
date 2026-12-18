@@ -114,7 +114,7 @@ for (const query of [
     const {driver} = fixture();
     const doc = new DOMParser().parseFromString(await driver.getPageSource(), 'application/xml');
     const ids = (xpath.select(query, doc as unknown as Node) as Element[]).map((n) =>
-      n.getAttribute('resource-id'),
+      n.getAttribute('resource-id') ?? '',
     );
     const matches = await driver.findElOrEls('xpath', query, true);
     assert.deepEqual(
@@ -308,4 +308,18 @@ test('scoped XPath drops the previous DOM when the view dump changes', async () 
   assert.equal((await find()).length, 1);
   child.text = 'After';
   assert.deepEqual(await find(), []);
+});
+
+test('XPath distinguishes absent UA2 attributes from empty text', async () => {
+  const {driver, find} = fixture();
+  const xml = await driver.getPageSource();
+  assert.doesNotMatch(xml, /(?:content-desc|resource-id)=""/);
+  for (const key of ['content-desc', 'resource-id']) {
+    assert.deepEqual(await driver.findElOrEls('xpath', '//*[@' + key + '=""]', true), []);
+  }
+  const items = await find('items');
+  assert.equal(await driver.getAttribute('content-desc', items), 'null');
+  assert.equal(await driver.getAttribute('text', items), '');
+  const query = '//*[@resource-id="items" and not(@content-desc) and @text=""]';
+  assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
 });

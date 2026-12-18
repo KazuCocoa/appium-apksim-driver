@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
@@ -369,4 +370,9 @@ test('failed activation stops the process so retry applies the environment again
   await driver.activateApp('demo');
   assert.equal(attempts, 2);
   assert.equal(running, true);
+});
+
+test('phone-bars uses the packaged system bar profile', () => {
+  const {profile} = appOptions({apksimInstance: 'demo', appPackage: 'dev.test', apksimProfile: 'phone-bars'});
+  assert.equal(JSON.parse(readFileSync(profile!, 'utf8')).systemBars, true);
 });

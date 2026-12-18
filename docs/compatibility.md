@@ -95,3 +95,20 @@ Run [native-compat.mjs](../test/bench/native-compat.mjs) and
 The lifecycle test needs a fresh instance and a disposable emulator. It
 clears and uninstalls the fixture on UA2. Use the same assertions for both
 backends and record any capability differences when adding a Matched row.
+
+## Compose Page Source
+
+Use `appium:apksimProfile=phone-bars` for the shared Compose example.
+The packaged 1080 × 2400, 420 dpi profile enables system bars at layout time.
+The 24 dp status bar accounts for the 63 px shift on this fixture. The default
+profile is unchanged. Other devices, navigation modes and edge-to-edge apps
+can have different insets. Use element bounds instead of fixed offsets.
+
+[CI](../test/ci/compare-source.mjs) compares fresh UiAutomator2 XML with
+ApkSim on Linux, macOS and WSL 2 before the first gesture. It checks display
+geometry, all 11 tags in order, nearest tagged parents, classes and attributes,
+including the visible bounds of partially clipped row6. System decorations,
+anonymous wrappers and explicitly listed UA2-only metadata are outside this
+contract. Missing IDs and descriptions are omitted so XPath presence tests
+work. Empty text is preserved. The WebDriver attribute endpoint still returns
+the string "null" for missing IDs and descriptions.

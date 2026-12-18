@@ -11,6 +11,7 @@ useradd -m -s /bin/bash tester
 mkdir /home/tester/driver
 cp -r package*.json tsconfig.json lib test android examples fixtures /home/tester/driver/
 chown -R tester:tester /home/tester/driver
+workspace=$PWD
 cd /home/tester/driver
 runuser -u tester -- bash <<'WSL'
 set -euo pipefail
@@ -27,3 +28,4 @@ npm ci
 npm test
 AUTOMATION_NAME=ApkSim PLATFORM=linux_x86_64 bash test/ci/run.sh
 WSL
+cp compose.xml "$workspace/compose.xml"

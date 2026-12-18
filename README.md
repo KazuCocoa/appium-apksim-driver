@@ -189,7 +189,7 @@ Managed sessions accept the following optional capabilities.
 | `appium:appWaitPackage` | Expected focused package. Defaults to appPackage. |
 | `appium:appWaitDuration` | Activity wait in milliseconds after simulator startup (default 20000) |
 | `appium:autoLaunch` | Set false to install without starting. Requires appPackage. |
-| `appium:apksimProfile` | phone, phone-small, tablet, foldable, tv, wear, auto |
+| `appium:apksimProfile` | phone, [phone-bars](docs/compatibility.md#compose-page-source), phone-small, tablet, foldable, tv, wear, auto |
 | `appium:apksimNightMode` | true or false |
 | `appium:apksimSensorPose` | portrait, reverse-portrait, landscape, reverse-landscape, flat, face-down |
 

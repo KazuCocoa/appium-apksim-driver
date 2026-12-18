@@ -30,6 +30,9 @@ if [[ "$AUTOMATION_NAME" == UiAutomator2 ]]; then
   # Both fixtures are local. Keep background network activity out of the emulator.
   adb shell svc wifi disable
   adb shell svc data disable
+  # Match phone-bars so bounds are comparable without coordinate offsets.
+  adb shell wm size 1080x2400
+  adb shell wm density 420
   adb shell input keyevent 82
 else
   export DROIDSIM_WEBVIEW=1 LIBGL_ALWAYS_SOFTWARE=1
@@ -39,5 +42,5 @@ appium "${args[@]}" &
 server=$!
 trap 'kill "$server" ${emulator:-} || true' EXIT
 curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4723/status
-ruby examples/compose.rb
+COMPOSE_SOURCE=compose.xml ruby examples/compose.rb
 bash test/webview/run.sh "$PWD/fixtures"

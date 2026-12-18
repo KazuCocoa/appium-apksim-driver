@@ -195,8 +195,10 @@ function attributes(item: Root | Item): Record<string, unknown> {
     package: packageName,
     class: cls,
     text: visibleText(view),
-    'resource-id': id,
-    'content-desc': view.desc ?? '',
+    // UA2 omits absent IDs and descriptions. XPath [@attr] matches even
+    // an empty string, which is still a valid value for @text.
+    'resource-id': id || undefined,
+    'content-desc': view.desc || undefined,
     checkable: view.checkable ?? view.checked != null,
     checked: view.checked ?? false,
     clickable: view.clickable ?? false,
@@ -228,7 +230,7 @@ function xmlValue(value: unknown) {
 function xmlAttribute(item: Item, key: string) {
   // Skip building the full attribute map for frequent exact-match lookups.
   if (key === 'text') return xmlValue(visibleText(item.view));
-  if (key === 'resource-id') return xmlValue(item.id);
+  if (key === 'resource-id') return item.id ? xmlValue(item.id) : null;
   const attrs = attributes(item);
   return Object.hasOwn(attrs, key) && attrs[key] != null ? xmlValue(attrs[key]) : null;
 }
@@ -243,9 +245,7 @@ export function attribute(item: Item, name: string) {
     throw new errors.UnknownCommandError('Unknown element attribute ' + name);
   }
   // UA2 returns the literal string "null" for absent optional attributes.
-  const value = attrs[key];
-  if ((key === 'content-desc' || key === 'resource-id') && value === '') return 'null';
-  return String(value ?? null);
+  return String(attrs[key] ?? null);
 }
 
 function escape(value: unknown) {

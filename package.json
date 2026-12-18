@@ -6,6 +6,7 @@
   "repository": "github:KazuCocoa/appium-apksim-driver",
   "files": [
     "build/lib",
+    "android/profiles/*.json",
     "android/webview/*.java",
     "android/webview/AndroidManifest.xml",
     "android/webview/*.sh"

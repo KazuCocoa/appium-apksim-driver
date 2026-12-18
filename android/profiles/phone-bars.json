@@ -1,0 +1,14 @@
+{
+  "name": "phone-bars",
+  "apiLevel": 37,
+  "width": 1080,
+  "height": 2400,
+  "densityDpi": 420,
+  "systemBars": true,
+  "statusBarHeight": 24,
+  "navigationBarHeight": 48,
+  "locale": "en-US",
+  "night": false,
+  "fontScale": 1,
+  "refreshRate": 60
+}

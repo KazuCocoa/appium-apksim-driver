@@ -12,6 +12,7 @@ def start_android_driver(webview: false)
   }
   case automation
   when 'ApkSim'
+    caps['appium:apksimProfile'] = 'phone-bars' unless webview
     caps['appium:apksimWebView'] = true if webview
     caps['appium:apksimInstance'] = "ruby-#{Process.pid}"
   when 'UiAutomator2'
