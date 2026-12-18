@@ -6,7 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {request, socketPath} from '../../build/lib/socket.js';
 
-import {ELEMENT_KEY as key} from '../../lib/consts.ts';
+import {ELEMENT_KEY as key} from '../../lib/constants.ts';
 
 const {ANDROID_CLI, APKSIM_APP, APKSIM_TEST_APP, APKSIM_RUNNER, CLI} = process.env;
 const cli = ['--no-metrics', 'apksim', '--'];

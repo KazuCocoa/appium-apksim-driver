@@ -4,7 +4,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 import {ApkSim} from '@appium/apksim';
 
-import {CLI_TIMEOUT_MS, DEVICE_PROFILES, LAUNCH_COMMAND_TIMEOUT_MS, LAUNCH_TIMEOUT_MS} from './consts.js';
+import {CLI_TIMEOUT_MS, DEVICE_PROFILES, LAUNCH_COMMAND_TIMEOUT_MS, LAUNCH_TIMEOUT_MS} from './constants.js';
 import {startApp, type StartAppOptions} from './launcher.js';
 import {request, socketPath} from './socket.js';
 

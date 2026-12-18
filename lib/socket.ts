@@ -2,7 +2,7 @@ import {connect} from 'node:net';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
-import {MAX_RESPONSE_BYTES, SOCKET_TIMEOUT_MS} from './consts.js';
+import {MAX_RESPONSE_BYTES, SOCKET_TIMEOUT_MS} from './constants.js';
 
 export function socketPath(instance: unknown) {
   if (typeof instance !== 'string' || !/^[a-zA-Z0-9_][\w.-]*$/.test(instance))

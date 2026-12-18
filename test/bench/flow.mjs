@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {ELEMENT_KEY as key} from '../../lib/consts.ts';
+import {ELEMENT_KEY as key} from '../../lib/constants.ts';
 
 const swipe = {
   actions: [

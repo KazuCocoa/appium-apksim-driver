@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
-import {ELEMENT_KEY as key} from '../../lib/consts.ts';
+import {ELEMENT_KEY as key} from '../../lib/constants.ts';
 
 const url = process.env.APPIUM_URL ?? 'http://127.0.0.1:4723';
 const runner = process.env.APKSIM_WEB_RUNNER;

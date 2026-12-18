@@ -17,7 +17,7 @@ import {
   POLL_INTERVAL_MS,
   SPECIAL_KEYS,
   WEBVIEW_PREFIX,
-} from './consts.js';
+} from './constants.js';
 import {openBridge, findWeb, webStrategies, webCommands} from './webview.js';
 import {DeviceDriver} from './device.js';
 import {launch} from './launch.js';

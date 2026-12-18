@@ -8,7 +8,7 @@ import {
   MAX_WINDOW_DIMENSION,
   NATIVE_CONTEXT,
   SENSOR_POSES,
-} from './consts.js';
+} from './constants.js';
 import {focusedWindow, type Item, type Tree} from './source.js';
 import type {launch} from './launch.js';
 

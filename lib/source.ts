@@ -10,7 +10,7 @@ import {
   STABLE_XPATH_FUNCTIONS,
   XML_ENTITIES,
   XML_ESCAPES,
-} from './consts.js';
+} from './constants.js';
 
 export interface View {
   class: string;

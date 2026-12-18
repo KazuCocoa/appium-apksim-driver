@@ -10,7 +10,7 @@ import {
   MAX_ELEMENT_REFERENCES,
   SOCKET_TIMEOUT_MS,
   WEBVIEW_HANDSHAKE_TIMEOUT_MS,
-} from './consts.js';
+} from './constants.js';
 
 const {errors} = api;
 
