@@ -10,6 +10,7 @@ The socket protocol is undocumented.
 - [Architecture](docs/architecture.md) includes a [module responsibility guide](docs/architecture.md#module-responsibilities), session ownership and command flow.
 - [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
 - [Benchmark comparisons](docs/comparisons.md) cover screenshot and XPath latency, including measurement limits.
+- [Android CLI comparison](docs/android-cli.md) covers agent input size and UiAutomator2 session conflicts.
 
 ## Requirements
 

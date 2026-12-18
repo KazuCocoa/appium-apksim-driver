@@ -1,5 +1,8 @@
 # Performance comparisons on ApkSim
 
+For the official driver, [compare UiAutomator2, Android CLI and ApkSim](android-cli.md)
+on latency, model input size and session coexistence.
+
 The [shared Ruby test](../README.md#run-the-same-ruby-test-on-both-drivers)
 checks compatibility with the official UiAutomator2 driver on Android Emulator.
 The benchmark below runs both backends **on ApkSim**. A local adapter talks
