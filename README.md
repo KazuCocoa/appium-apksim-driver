@@ -93,13 +93,32 @@ noReset session can still see the old data. Use noReset for installed split APKs
 
 The implementation and unit tests use strict TypeScript. Run `npm test` with
 Node.js 22.22.2+ (22.x), 24.15+ (24.x) or 26+. Rebuild after editing.
-The [Ruby client example](examples/compose.rb) uses the Compose fixture and
-the managed server above. Set `APKSIM_APP` to its absolute APK path.
+
+### Run the same Ruby test on both drivers
+
+[examples/compose.rb](examples/compose.rb) uses `appium_lib_core` with one
+test body. It checks the foreground activity and package, element state,
+page source, a W3C swipe, Japanese input, an XPath lookup and clearing text.
+Set `APKSIM_APP` to the absolute path of the Compose APK **on the Appium
+server**. Both runs reset the fixture's data.
 
 ```sh
 gem install appium_lib_core -v 14.5.1 --no-document
+export APKSIM_APP="$PWD/fixture/build/outputs/apk/debug/compose-check-debug.apk"
+
+# Managed ApkSim session (the CI default)
 ruby examples/compose.rb
+
+# UiAutomator2 on an Android device or emulator
+AUTOMATION_NAME=UiAutomator2 ANDROID_SERIAL=emulator-5554 ruby examples/compose.rb
 ```
+
+Use `APPIUM_URL` to select a different server when needed (default
+`http://127.0.0.1:4723`). Only the capabilities depend on the driver.
+UiAutomator2 disables ID autocompletion for literal Compose tags.
+Both runs should print `Sent: Hello 日本語` and exit successfully.
+
+### Managed session capabilities
 
 Managed sessions accept the following optional capabilities.
 

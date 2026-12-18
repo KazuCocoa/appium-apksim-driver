@@ -303,3 +303,15 @@ for (const byId of [true, false]) {
     assert.ok((await driver.getPageSource()).includes('text="' + expected + '"'));
   });
 }
+
+test('native Ruby activity and package helpers use the focused window', async () => {
+  const driver = new ApkSimDriver();
+  driver.command = async () =>
+    Buffer.from(JSON.stringify({windows: [{focused: true, title: 'demo/demo.Main'}]}));
+  for (const prefix of ['mobile:', 'mobile: ']) {
+    assert.equal(await driver.execute(prefix + 'getCurrentActivity', [{}]), '.Main');
+    assert.equal(await driver.execute(prefix + 'getCurrentPackage', [{}]), 'demo');
+  }
+  await assert.rejects(driver.execute('mobile: unknown'), {name: 'UnsupportedOperationError'});
+  await assert.rejects(driver.execute('return true'), {name: 'NotImplementedError'});
+});

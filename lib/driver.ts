@@ -44,6 +44,11 @@ export class ApkSimDriver extends DeviceDriver {
   bridge?: Awaited<ReturnType<typeof openBridge>>;
   nextId = 0;
 
+  static executeMethodMap = {
+    'mobile: getCurrentActivity': {command: 'getCurrentActivity'},
+    'mobile: getCurrentPackage': {command: 'getCurrentPackage'},
+  } as const;
+
   static newMethodMap = {
     '/session/:sessionId/appium/device/current_package': {GET: {command: 'getCurrentPackage'}},
     '/session/:sessionId/appium/device/current_activity': {GET: {command: 'getCurrentActivity'}},
@@ -175,8 +180,10 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async execute(script: string | Function, args: unknown[] = []) {
-    if (this.context === 'NATIVE_APP') throw new errors.NotImplementedError();
-    return this.bridge!.run(script, args);
+    if (this.context !== 'NATIVE_APP') return this.bridge!.run(script, args);
+    if (typeof script !== 'string' || !script.startsWith('mobile:')) throw new errors.NotImplementedError();
+    // appium_lib_core omits the space after the prefix.
+    return this.executeMethod('mobile: ' + script.slice('mobile:'.length).trim(), args);
   }
 
   async title() {
