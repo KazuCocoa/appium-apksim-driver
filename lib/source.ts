@@ -65,6 +65,7 @@ export interface Item extends Root {
 }
 export type Tree = ReturnType<typeof snapshot> & {
   xml?: string;
+  scopedDocument?: ReturnType<typeof buildDocument> & {root: Item};
   lastXPath?: {selector: string; items: Item[]; reusable?: boolean};
 };
 function clipped(bounds?: number[], parent?: number[]) {
@@ -292,12 +293,20 @@ facade.getAllAttributes = (node, bucket) => {
   return fontoxpath.domFacade.getAllAttributes(node, bucket);
 };
 
-function evaluateXPath(root: Root, selector: string) {
-  // Cache only the full document, never a DOM for every possible subtree.
-  const {doc, records} = 'view' in root ? buildDocument(root) : (root.document ??= buildDocument(root));
+function xpathDocument(tree: Tree, context?: Item) {
+  if (!context) return (tree.root.document ??= buildDocument(tree.root));
+  // Retain only the last isolated subtree. Its parent and siblings must stay out of scope.
+  if (tree.scopedDocument?.root !== context) {
+    tree.scopedDocument = {root: context, ...buildDocument(context)};
+  }
+  return tree.scopedDocument;
+}
+
+function evaluateXPath(tree: Tree, selector: string, scope?: Item) {
+  const {doc, records} = xpathDocument(tree, scope);
   let nodes;
   try {
-    const context = 'view' in root ? doc.documentElement : doc;
+    const context = scope ? doc.documentElement : doc;
     // Evaluate directly so XPath 2 functions never pay for a failed XPath 1 pass.
     nodes = fontoxpath.evaluateXPathToNodes(selector, context, facade);
   } catch (err) {
@@ -327,22 +336,28 @@ function canReuseXPath(selector: string) {
 }
 
 function locateByXPath(tree: Tree, selector: string, context?: Item) {
-  if (context) return evaluateXPath(context, selector);
-
-  // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
-  const exact = /^\/\/\*\[@([a-z][a-z-]*)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
-  if (exact) {
-    const [, name, quoted, singleQuoted] = exact;
-    return tree.all.filter((item) => xmlAttribute(item, name) === (quoted ?? singleQuoted));
-  }
+  if (context) return evaluateXPath(tree, selector, context);
 
   const last = tree.lastXPath;
   if (last?.selector === selector) {
     last.reusable ??= canReuseXPath(selector);
     if (last.reusable) return last.items;
-    return evaluateXPath(tree.root, selector);
+    return evaluateXPath(tree, selector);
   }
-  const items = evaluateXPath(tree.root, selector);
+
+  // An exact attribute match needs no XML DOM. Complex expressions use the XPath engine.
+  const exact = /^\/\/(\*|[a-zA-Z_][\w.-]*)\[@([a-z][a-z-]*)=(?:"([^"]*)"|'([^']*)')\]$/.exec(selector);
+  if (exact) {
+    const [, tag, name, quoted, singleQuoted] = exact;
+    const value = quoted ?? singleQuoted;
+    const items = tree.all.filter(
+      (item) => (tag === '*' || item.tag === tag) && xmlAttribute(item, name) === value,
+    );
+    tree.lastXPath = {selector, items, reusable: true};
+    return items;
+  }
+
+  const items = evaluateXPath(tree, selector);
   tree.lastXPath = {selector, items};
   return items;
 }

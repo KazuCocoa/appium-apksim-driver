@@ -24,6 +24,7 @@ import {
   type Touch,
 } from './actions.js';
 import {
+  CROP_PNG_OPTIONS,
   DEFAULT_APP_WAIT_MS,
   EDITOR_FOCUS_TIMEOUT_MS,
   ELEMENT_KEY,
@@ -31,6 +32,8 @@ import {
   MAX_ELEMENT_REFERENCES,
   NATIVE_CONTEXT,
   NATIVE_STRATEGIES,
+  PNG_END,
+  PNG_HEADER,
   POLL_INTERVAL_MS,
   WEBVIEW_PREFIX,
 } from './constants.js';
@@ -416,10 +419,22 @@ export class ApkSimDriver extends DeviceDriver {
   async getElementScreenshot(id: string) {
     if (this.context !== NATIVE_CONTEXT) throw new errors.NotImplementedError();
     const {x: left, y: top, width, height} = await this.getElementRect(id);
-    const image = PNG.sync.read(await this.command('screenshot'));
+    const frame = await this.command('screenshot');
+    // Read the captured frame's IHDR dimensions. The display can resize after getElementRect.
+    if (
+      left === 0 &&
+      top === 0 &&
+      frame.subarray(0, PNG_HEADER.length).equals(PNG_HEADER) &&
+      frame.subarray(-PNG_END.length).equals(PNG_END) &&
+      frame.readUInt32BE(16) === width &&
+      frame.readUInt32BE(20) === height
+    ) {
+      return frame.toString('base64');
+    }
+    const image = PNG.sync.read(frame);
     const crop = new PNG({width, height});
     PNG.bitblt(image, crop, left, top, width, height, 0, 0);
-    return PNG.sync.write(crop).toString('base64');
+    return PNG.sync.write(crop, {...CROP_PNG_OPTIONS}).toString('base64');
   }
 
   async getElementRect(id: string) {

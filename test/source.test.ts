@@ -94,6 +94,10 @@ test('a nonempty Compose interop host keeps its embedded view', async () => {
 
 for (const query of [
   "//*[@resource-id='entry']",
+  '//android.widget.TextView[@text="Outside"]',
+  "//android.widget.TextView[@resource-id='entry']",
+  '//android.widget.Button[@text="Outside"]',
+  '//android.widget.TextView[@content-desc=""]',
   '//*[@displayed="true"]',
   '//*[@resource-id="items"]/*',
   '//*[contains(@text,"B")]',
@@ -265,3 +269,43 @@ for (const [kind, invalid] of [
     }
   });
 }
+
+test('a tag and an exact attribute need no DOM', async () => {
+  const tree = await fixture().driver.tree();
+  const items = locate(tree, 'xpath', '//android.widget.TextView[@text="Outside"]');
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ['outside'],
+  );
+  assert.ok(!tree.root.document);
+  assert.equal(locate(tree, 'xpath', '//android.widget.TextView[@text="Outside"]'), items);
+});
+
+test('scoped XPath reuses only the last isolated DOM and evaluates each expression', async () => {
+  const tree = await fixture().driver.tree();
+  const list = locate(tree, 'id', 'items')[0];
+  const row = locate(tree, 'id', 'entry')[0];
+  const first = locate(tree, 'xpath', './/*', list);
+  assert.deepEqual(first, [row]);
+  const cached = tree.scopedDocument;
+  assert.ok(cached);
+  assert.notEqual(locate(tree, 'xpath', './/*', list), first);
+  assert.deepEqual(locate(tree, 'xpath', '../*', list), [list]);
+  assert.equal(tree.scopedDocument, cached);
+  assert.deepEqual(locate(tree, 'xpath', './/*', row), []);
+  assert.equal(tree.scopedDocument?.root, row);
+  assert.deepEqual(locate(tree, 'xpath', './/*', list), [row]);
+  assert.notEqual(tree.scopedDocument, cached);
+});
+
+test('scoped XPath drops the previous DOM when the view dump changes', async () => {
+  const driver = new ApkSimDriver();
+  const child = {class: 'Label', text: 'Before'};
+  const root = {class: 'Panel', id: 'panel', children: [child]};
+  driver.command = async () => Buffer.from(JSON.stringify({windows: [{root}]}));
+  const panel = Object.values(await driver.findElOrEls('id', 'panel', false))[0];
+  const find = () => driver.findElOrEls('xpath', './/Label[@text="Before"]', true, panel);
+  assert.equal((await find()).length, 1);
+  child.text = 'After';
+  assert.deepEqual(await find(), []);
+});

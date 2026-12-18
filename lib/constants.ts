@@ -22,6 +22,12 @@ export const MAX_ELEMENT_REFERENCES = 1000;
 export const MAX_ACTION_DURATION_MS = 5000;
 export const MAX_WINDOW_DIMENSION = 4096;
 export const LOGCAT_LINES = 500;
+// PNG signature followed by the mandatory 13-byte IHDR chunk's length and type.
+export const PNG_HEADER = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+export const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+
+// Skip pngjs's per-row filter search. Use zlib's default strategy for UI color runs.
+export const CROP_PNG_OPTIONS = {filterType: 0, deflateStrategy: 0, deflateLevel: 6} as const;
 export const MAX_RESPONSE_BYTES = 32 * util.MiB;
 
 export const SOCKET_TIMEOUT_MS = 10000;

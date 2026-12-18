@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
+import {PNG} from 'pngjs';
+
 import {type Source, ApkSimDriver, parseTouch} from '../lib/driver.js';
 import {decode, request, socketPath} from '../lib/socket.js';
 import {snapshot, type View} from '../lib/source.js';
@@ -277,4 +279,52 @@ test('validates paired key actions before sending text', async () => {
   assert.deepEqual(calls, []);
   await driver.performActions(keys(['日', '\uE003', '\uE007']));
   assert.deepEqual(calls, ['input text "日"', 'input key DEL', 'input key ENTER']);
+});
+
+test('element screenshots preserve the full PNG or crop the current frame with alpha', async (t) => {
+  const driver = new ApkSimDriver();
+  const image = new PNG({width: 4, height: 3});
+  for (let i = 0; i < image.data.length; i++) image.data[i] = i * 5;
+  let frame = PNG.sync.write(image, {filterType: 2});
+  let captures = 0;
+  driver.command = async (line) => {
+    assert.equal(line, 'screenshot');
+    captures++;
+    return frame;
+  };
+  driver.tree = async () =>
+    snapshot({
+      windows: [
+        {
+          root: {
+            class: 'Panel',
+            id: 'panel',
+            bounds: [0, 0, 4, 3],
+            children: [{class: 'Button', id: 'button', bounds: [1, 1, 3, 3]}],
+          },
+        },
+      ],
+    });
+  const capture = async (id: string) => {
+    const ref = await driver.findElOrEls('id', id, false);
+    return Buffer.from(await driver.getElementScreenshot(Object.values(ref)[0]), 'base64');
+  };
+  const decode = t.mock.method(PNG.sync, 'read');
+  assert.deepEqual(await capture('panel'), frame);
+  assert.equal(decode.mock.callCount(), 0);
+  decode.mock.restore();
+  // A resize between the bounds lookup and the screenshot requires cropping even at (0, 0).
+  frame = PNG.sync.write(new PNG({width: 5, height: 4}));
+  const resized = PNG.sync.read(await capture('panel'));
+  assert.deepEqual([resized.width, resized.height], [4, 3]);
+  frame = frame.subarray(0, -12);
+  await assert.rejects(capture('panel'));
+  for (const red of [67, 129]) {
+    image.data[20] = red;
+    frame = PNG.sync.write(image);
+    const crop = PNG.sync.read(await capture('button'));
+    assert.deepEqual([crop.width, crop.height], [2, 2]);
+    assert.deepEqual(crop.data, Buffer.concat([image.data.subarray(20, 28), image.data.subarray(36, 44)]));
+  }
+  assert.equal(captures, 5);
 });
