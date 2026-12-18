@@ -1,3 +1,12 @@
+/**
+ * Transports one native command per control.sock connection.
+ * Validate the instance name, frame the request, enforce time and size
+ * limits, and return the reply bytes. Callers interpret JSON, text or PNG.
+ * The WebView bridge uses a separate connection and protocol.
+ *
+ * @module socket
+ */
+
 import {connect} from 'node:net';
 import {homedir} from 'node:os';
 import {join} from 'node:path';

@@ -1,3 +1,11 @@
+/**
+ * Defines shared protocol identifiers, capability constraints, command
+ * mappings and limits. Keep session state and the code that applies these
+ * rules in the modules that implement the corresponding commands.
+ *
+ * @module constants
+ */
+
 import {util} from 'appium/support.js';
 
 export const APP_STATE = {

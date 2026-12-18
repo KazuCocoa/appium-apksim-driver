@@ -1,3 +1,12 @@
+/**
+ * Coordinates the Appium session and routes commands by context.
+ * Assign native element IDs, verify them against fresh snapshots and
+ * dispatch input through the device or the control socket.
+ * Delegate managed processes to launch.ts and DOM operations to webview.ts.
+ *
+ * @module driver
+ */
+
 import {posix} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 

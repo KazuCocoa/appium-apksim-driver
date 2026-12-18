@@ -10,7 +10,11 @@ import android.view.ViewGroup;
 import android.webkit.WebView;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Test APK entry point. Use the same signing key as your application under test. */
+/**
+ * Starts the target activity and attaches ApkSimWebView to its first JavaScript-enabled
+ * WebView. Finishes instrumentation when the activity ends or the bridge closes.
+ * Sign this test APK with the same key as the application under test.
+ */
 public final class WebViewRunner extends Instrumentation {
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);

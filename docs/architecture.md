@@ -9,9 +9,8 @@ UiAutomator2 Server.
 flowchart TD
     Client[WebDriver client] -->|HTTP| Server[Appium 4]
     Server --> Driver[ApkSim Driver]
-    Driver -->|Package management| Wrapper["@appium/apksim"]
+    Driver -->|Packages and processes| Wrapper["@appium/apksim"]
     Wrapper --> CLI[Android CLI]
-    Driver -->|App and runner processes| CLI
     CLI -->|Launch| Sim[ApkSim app process]
     Driver <-->|Native commands and replies| Socket[control.sock]
     Socket <--> Sim
@@ -22,6 +21,27 @@ flowchart TD
 
 See [UiAutomator2 compatibility](compatibility.md) for portability and
 [benchmark comparisons](comparisons.md) for the separate UA2 test configurations.
+
+## Module responsibilities
+
+Start with [driver.ts](../lib/driver.ts) to trace a WebDriver request. It
+selects the session mode and context, then delegates the work described below.
+
+| Module | What belongs here | Where the work continues |
+| --- | --- | --- |
+| [driver.ts](../lib/driver.ts) | Session setup and teardown, context switching, native element references, waits and input dispatch | Calls `launch.ts` for managed sessions and `webview.ts` for DOM operations. |
+| [device.ts](../lib/device.ts) | Display, keyboard, alerts, logs and app state | Uses the driver's active connection and tree. Calls the managed process handle to restart or stop an app. |
+| [launch.ts](../lib/launch.ts) | Instance reservations, clean sessions, installation, startup readiness and process cleanup | Calls `@appium/apksim` for CLI operations. Returns a process handle to the driver. |
+| [socket.ts](../lib/socket.ts) | Native socket paths, request framing, deadlines and reply validation | Returns bytes to the caller, which decodes the command-specific payload. |
+| [source.ts](../lib/source.ts) | Snapshot traversal, clipping, native attributes, XML, locator matching and XPath caching | Returns matching tree items. The driver assigns IDs and checks for stale references. |
+| [actions.ts](../lib/actions.ts) | Touch and key validation, relative coordinates and key translation | The driver resolves element origins, handles pauses and sends commands. |
+| [webview.ts](../lib/webview.ts) | Bridge authentication, DOM scripts, page-local element references and error translation | The Java helper evaluates the scripts in the target WebView. |
+| [constants.ts](../lib/constants.ts) | Shared limits, capability constraints, protocol identifiers and mappings | Command implementations apply these definitions to each session. |
+
+For example, to change how a swipe starts at an element, update the live
+bounds lookup in `driver.ts`. To change how a later move is measured from
+the previous pointer position, update `actions.ts`. Both paths use the same
+native socket transport.
 
 ## Session ownership
 
@@ -44,9 +64,11 @@ In a [managed session](../lib/launch.ts), the driver uses `@appium/apksim`
 management. It calls `startApp()` for APKs and installed packages and
 `startInstrumentation()` for the WebView runner. Both receive bridge
 credentials through the child environment when needed.
-The driver waits for a window with a root view and checks the requested
-activity. For a graceful stop it sends `quit` over the control socket before
-using the process handle for cleanup. Restarting the app starts another process.
+For a native launch, `launch.ts` waits for a window with a root view. The driver
+then applies device settings and checks the requested activity. On shutdown,
+it requests `quit` over the control socket. For instrumentation, startup waits
+for the bridge to connect and shutdown closes the bridge so the runner can finish.
+Both modes use the process handle for final cleanup.
 An attached session connects to an existing control socket and leaves process
 ownership to the caller.
 
@@ -70,9 +92,6 @@ side and checks the reply header and payload length.
 | Text entry | Check IME readiness and send `input text` with a JSON-encoded string. This encoding belongs to the socket protocol. |
 | Screenshot | Read PNG bytes from `screenshot` and encode the WebDriver response in Node.js. |
 | App state | Check reachability with `ping`. Managed sessions can also query installed packages through the CLI. |
-
-See [driver commands](../lib/driver.ts), [device commands](../lib/device.ts),
-[W3C action parsing](../lib/actions.ts) and [source and XPath](../lib/source.ts).
 
 ## From lookup to click
 
@@ -114,10 +133,16 @@ before asserting a result.
 
 ## WebView
 
-[The WebView bridge](../lib/webview.ts) uses a separate authenticated local
-socket to execute JavaScript through a Java helper. A test app can include
-the helper, or a signed instrumentation runner can provide it through
-`am instrument`. The runner-only mode has no native control socket.
+[webview.ts](../lib/webview.ts) opens a separate authenticated socket and
+sends JavaScript to [ApkSimWebView.java](../android/webview/ApkSimWebView.java).
+The helper handles socket I/O on a worker thread and evaluates scripts on
+the WebView's UI thread.
+
+In hybrid mode the test app calls `attach`. In instrumentation mode
+[WebViewRunner.java](../android/webview/WebViewRunner.java) launches the
+activity, finds the first JavaScript-enabled WebView and attaches the same
+helper. The runner finishes when the activity ends or the bridge closes.
+The runner-only mode has no native control socket.
 
 See [WebView setup](../README.md#experimental-webview-support) for helper and signing requirements.
 

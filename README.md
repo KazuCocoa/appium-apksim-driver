@@ -7,7 +7,7 @@ Appium 4.1.0 and Node.js 24.15 on Ubuntu 24.04 x64 under WSL 2.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) covers process ownership, native socket commands, element lookup and WebView routing.
+- [Architecture](docs/architecture.md) includes a [module responsibility guide](docs/architecture.md#module-responsibilities), session ownership and command flow.
 - [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
 - [Benchmark comparisons](docs/comparisons.md) explain the XPath measurements and their limits.
 

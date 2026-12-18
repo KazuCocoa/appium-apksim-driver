@@ -1,3 +1,12 @@
+/**
+ * Parses W3C touch sequences and key pairs without device I/O.
+ * Resolve pointer-relative coordinates and validate timing and key values.
+ * The driver resolves element origins from live bounds, splits gestures
+ * and dispatches them only after validating the entire sequence.
+ *
+ * @module actions
+ */
+
 import {errors} from 'appium/driver.js';
 
 import {ELEMENT_KEY, MAX_ACTION_DURATION_MS, SPECIAL_KEYS} from './constants.js';

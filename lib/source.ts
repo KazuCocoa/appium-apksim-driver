@@ -1,3 +1,12 @@
+/**
+ * Builds a searchable native tree from a dump-views snapshot.
+ * Keep visibility, bounds and attributes consistent across native locators,
+ * XML and XPath. Cache derived data on the tree. The driver fetches fresh
+ * snapshots, decides when to reuse a tree and tracks WebDriver element IDs.
+ *
+ * @module source
+ */
+
 import {DOMImplementation} from '@xmldom/xmldom';
 import {errors} from 'appium/driver.js';
 import fontoxpath, {type IDomFacade} from 'fontoxpath';

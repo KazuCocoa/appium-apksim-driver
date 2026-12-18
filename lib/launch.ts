@@ -1,3 +1,12 @@
+/**
+ * Owns managed ApkSim processes and temporary instances.
+ * Use `@appium/apksim` to install packages, start apps or instrumentation,
+ * and stop the process group. Wait for a native root view or a connected
+ * WebView runner. The driver handles activity waits and attach-only sessions.
+ *
+ * @module launch
+ */
+
 import {mkdtemp} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';

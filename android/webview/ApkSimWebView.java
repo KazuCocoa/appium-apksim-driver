@@ -8,7 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/** Test builds only. Call once on the UI thread for a single WebView. */
+/**
+ * Connects one test WebView to the driver's local bridge. Call attach once on the UI thread.
+ * The worker handles socket I/O and posts scripts to the WebView for evaluation.
+ * The driver supplies the DOM commands and interprets their results.
+ */
 public final class ApkSimWebView {
     private ApkSimWebView() {}
 

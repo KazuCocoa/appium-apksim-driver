@@ -1,3 +1,12 @@
+/**
+ * Implements the host side of the authenticated WebView bridge.
+ * Send scripts to the Java helper and translate replies into WebDriver
+ * values and errors. Page-side functions run inside the WebView and must
+ * use only their arguments and browser globals. The driver switches contexts.
+ *
+ * @module webview
+ */
+
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createServer, type Socket} from 'node:net';

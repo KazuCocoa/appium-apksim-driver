@@ -1,3 +1,12 @@
+/**
+ * Implements device commands shared by native and hybrid sessions.
+ * Translate display, keyboard, alert, log and app-state requests into
+ * simulator operations. ApkSimDriver supplies the active connection and
+ * view tree. The managed process handle performs starts and stops.
+ *
+ * @module device
+ */
+
 import {setTimeout as wait} from 'node:timers/promises';
 
 import {BaseDriver, errors} from 'appium/driver.js';
