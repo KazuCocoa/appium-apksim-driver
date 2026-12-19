@@ -193,8 +193,10 @@ File.binwrite('recording.mp4', Base64.strict_decode64(video))
 ```
 
 ApkSim uses W3C Execute Script with a flat options object and registers no
-dedicated recording endpoints. The example uses the Ruby recording helpers
-only for UiAutomator2.
+dedicated recording endpoints. The [Ruby example](examples/recording.rb)
+uses `mobile: startMediaProjectionRecording` and `mobile: stopMediaProjectionRecording`
+on UiAutomator2 (Android 10+). MediaProjection uses `resolution` and
+`maxDurationSec` and may include internal audio.
 
 Headless ApkSim targets 2 fps. For smoother capture set `APKSIM_WINDOW=1`
 in the example. See [platform requirements, limitations and timings](docs/architecture.md#screen-recording-options).
