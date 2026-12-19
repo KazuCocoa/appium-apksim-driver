@@ -78,18 +78,18 @@ function clipped(bounds?: number[], parent?: number[]) {
   ];
 }
 
+// Custom RecyclerView subclasses also recycle rows. Never identify a
+// different row by the same path and resource ID after a scroll.
+function isList(cls: string) {
+  return cls.endsWith('ListView') || cls.endsWith('RecyclerView');
+}
+
 // The simulator omits scrollable for some Compose containers. Only infer it
 // from overflow of the original bounds, before clipping to the parent.
 function isScrollable(view: View) {
   if (view.scrollable != null) return view.scrollable;
   if (!view.bounds || !view.children?.length) return false;
-  if (
-    !view.virtual &&
-    !['ListView', 'RecyclerView', 'ScrollView', 'HorizontalScrollView'].includes(
-      view.class.split('.').at(-1)!,
-    )
-  )
-    return false;
+  if (!view.virtual && !isList(view.class) && !view.class.endsWith('ScrollView')) return false;
   const [l, t, r, b] = view.bounds;
   return view.children.some((child) => {
     if (!child.bounds || child.shown === false) return false;
@@ -113,11 +113,12 @@ function visit(
   if (bounds && (bounds[2] <= bounds[0] || bounds[3] <= bounds[1])) return;
   const cls = CLASS_NAMES.get(view.class) ?? view.class;
   const tag = /^[a-zA-Z_][\w.-]*$/.test(cls) ? cls : 'node';
+  // dump-views emits #0x... for runtime IDs with no resource name.
+  // UA2 leaves resource-id absent, including on dialog radio buttons.
+  const resourceId = view.resourceId?.startsWith('#0x') ? undefined : view.resourceId;
   const item: Item = {
     view,
-    inList:
-      'cls' in parent &&
-      (parent.inList || parent.cls === 'android.widget.ListView' || parent.cls.endsWith('.RecyclerView')),
+    inList: 'cls' in parent && (parent.inList || isList(parent.cls)),
     path,
     bounds,
     tag,
@@ -125,7 +126,7 @@ function visit(
     index: parent.children.length,
     packageName,
     cls,
-    id: view.resourceId || view.id || view.testTag || '',
+    id: resourceId || view.id || view.testTag || '',
   };
   parent.children.push(item);
   all.push(item);

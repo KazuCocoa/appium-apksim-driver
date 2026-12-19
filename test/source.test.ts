@@ -323,3 +323,23 @@ test('XPath distinguishes absent UA2 attributes from empty text', async () => {
   const query = '//*[@resource-id="items" and not(@content-desc) and @text=""]';
   assert.equal((await driver.findElOrEls('xpath', query, true)).length, 1);
 });
+
+test('numeric resource placeholders are absent without losing Compose tags', async () => {
+  const {driver, row} = fixture();
+  delete row.id;
+  row.resourceId = '#0x2';
+  assert.doesNotMatch(await driver.getPageSource(), /#0x2/);
+  assert.deepEqual(await driver.findElOrEls('id', '#0x2', true), []);
+  row.testTag = 'choice';
+  assert.equal((await driver.findElOrEls('id', 'choice', true)).length, 1);
+});
+
+test('custom RecyclerView rows use content to detect recycling', async () => {
+  const {driver, find, list, row} = fixture();
+  list.class = 'example.MyRecyclerView';
+  list.virtual = false;
+  const entry = await find('entry');
+  assert.equal(await driver.getAttribute('scrollable', await find('items')), 'true');
+  row.text = 'Replacement';
+  await assert.rejects(driver.getText(entry), /stale/i);
+});

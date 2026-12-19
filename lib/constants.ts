@@ -88,6 +88,8 @@ export const SPECIAL_KEYS = new Map([
 
 export const CLASS_NAMES = new Map([
   ['com.android.internal.policy.DecorView', 'android.widget.FrameLayout'],
+  // UA2 reports the accessibility class of toolbar actions.
+  ['androidx.appcompat.view.menu.ActionMenuItemView', 'android.widget.Button'],
   ['androidx.compose.ui.platform.AndroidComposeView', 'android.view.View'],
 ]);
 export const ATTRIBUTE_ALIASES = new Map([

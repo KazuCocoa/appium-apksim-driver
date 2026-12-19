@@ -9,6 +9,7 @@ The socket protocol is undocumented.
 - [Design principles](docs/design-principles.md) explain how to keep tests portable, preserve app state and evaluate performance changes.
 - [Architecture](docs/architecture.md) includes a [module responsibility guide](docs/architecture.md#module-responsibilities), session ownership and command flow.
 - [UiAutomator2 compatibility](docs/compatibility.md) lists shared capabilities, verified behavior and limitations.
+- [Native compatibility and sustained workloads](docs/workloads.md) covers Fossify, session cleanup and parallel tests.
 - [Benchmark comparisons](docs/comparisons.md) cover screenshot and XPath latency, including measurement limits.
 - [Android CLI comparison](docs/android-cli.md) covers agent input size and UiAutomator2 session conflicts.
 
