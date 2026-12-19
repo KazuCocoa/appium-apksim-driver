@@ -15,6 +15,10 @@ import {DeviceSettings, errors} from 'appium/driver.js';
 import {PNG} from 'pngjs';
 
 import {
+  areaPinch,
+  pinchFromTouches,
+  pinchSteps,
+  type PinchArgs,
   durationOf,
   isElementMove,
   keyCommands,
@@ -497,13 +501,75 @@ export class ApkSimDriver extends DeviceDriver {
     if (length) await this.command('input delete ' + length + ' ' + length);
   }
 
+  async mobilePinchOpenGesture(...args: PinchArgs) {
+    await this.pinchArea(true, ...args);
+  }
+
+  async mobilePinchCloseGesture(...args: PinchArgs) {
+    await this.pinchArea(false, ...args);
+  }
+
+  private async pinchArea(open: boolean, ...args: PinchArgs) {
+    if (this.context !== NATIVE_CONTEXT)
+      throw new errors.UnsupportedOperationError('Pinch gestures require the native context');
+    const [percent, elementId, left, top, width, height, speed] = args;
+    if (elementId != null && (typeof elementId !== 'string' || !elementId))
+      throw new errors.InvalidArgumentError('Expected a non-empty elementId');
+    const area =
+      elementId == null ? {x: left, y: top, width, height} : this.elementRect(await this.current(elementId));
+    const display = JSON.parse((await this.command('display')).toString());
+    // UA2 defaults to 1000 density-independent pixels per second.
+    const pinch = areaPinch(open, area, percent, speed ?? (1000 * display.densityDpi) / 160);
+    await this.sendPinch(pinch, display);
+  }
+
+  private async pinchActions(first: Source, second: Source) {
+    const left = pinchSteps(first);
+    const right = pinchSteps(second);
+    const hasOrigins = left.some(isElementMove) || right.some(isElementMove);
+    const resolve = async () => {
+      const tree = hasOrigins ? await this.tree() : undefined;
+      const a = this.resolveTouch(first, left, tree);
+      const b = this.resolveTouch(second, right, tree);
+      return {pinch: pinchFromTouches(a, b), delay: Math.max(a.start.duration, b.start.duration)};
+    };
+    const {pinch, delay} = await resolve();
+    if (delay) await wait(delay);
+    const current = delay && hasOrigins ? (await resolve()).pinch : pinch;
+    await this.sendPinch(current, await this.getWindowRect());
+  }
+
+  private async sendPinch(
+    {x, y, from, to, duration}: ReturnType<typeof areaPinch>,
+    display: {width: number; height: number},
+  ) {
+    const radius = Math.max(from, to);
+    if (x - radius < 0 || x + radius >= display.width || y < 0 || y >= display.height)
+      throw new errors.MoveTargetOutOfBoundsError('Pinch extends outside the display');
+    await this.command(['input pinch', x, y, from, to, duration].join(' '));
+  }
+
   async performActions(actions: Source[]) {
     if (this.context !== NATIVE_CONTEXT) {
       throw new errors.UnsupportedOperationError('W3C actions require the native context');
     }
-    const source = Array.isArray(actions) && actions.length === 1 ? actions[0] : undefined;
-    if (!source || !Array.isArray(source.actions) || source.actions.some((step) => !step?.type))
-      throw new errors.InvalidArgumentError('Expected one input source with valid actions');
+    if (
+      !Array.isArray(actions) ||
+      !actions.length ||
+      actions.some((source) => !Array.isArray(source?.actions) || source.actions.some((step) => !step?.type))
+    )
+      throw new errors.InvalidArgumentError('Expected valid input sources');
+    const [source, second] = actions;
+    if (actions.length > 1) {
+      if (
+        actions.length !== 2 ||
+        typeof source.id !== 'string' ||
+        typeof second.id !== 'string' ||
+        source.id === second.id
+      )
+        throw new errors.InvalidArgumentError('Expected two distinct touch source IDs for a pinch');
+      return this.pinchActions(source, second);
+    }
     if (source.type === 'key') {
       for (const command of keyCommands(source.actions)) await this.command(command);
       return;
@@ -614,10 +680,13 @@ export class ApkSimDriver extends DeviceDriver {
     const options = recordingArgs('mobile: startRecordingScreen', args);
     if (this.opts.apksimWebViewRunner)
       throw new errors.UnsupportedOperationError('Recording requires a native socket');
-    return this.recorder.start({
-      command: (line) => this.command(line),
-      window: this.opts.apksimWindow ? this.process : undefined,
-    }, options);
+    return this.recorder.start(
+      {
+        command: (line) => this.command(line),
+        window: this.opts.apksimWindow ? this.process : undefined,
+      },
+      options,
+    );
   }
 
   async mobileStopRecordingScreen(...args: unknown[]) {

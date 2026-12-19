@@ -22,6 +22,7 @@ export interface Step {
 }
 
 export interface Source {
+  id?: string;
   type: string;
   parameters?: {pointerType?: string};
   actions: Step[];
@@ -40,7 +41,7 @@ export function isElementMove(step: Step): step is Step & {origin: Record<string
   return typeof id === 'string' && id.length > 0;
 }
 
-export function durationOf(step: Step) {
+export function durationOf(step: Pick<Step, 'duration'>) {
   const {duration = 0} = step;
   if (!Number.isInteger(duration) || duration < 0 || duration > MAX_ACTION_DURATION_MS)
     throw new errors.InvalidArgumentError(`Expected a duration of 0–${MAX_ACTION_DURATION_MS} ms`);
@@ -98,6 +99,93 @@ export function parseTouch(actions: Source[]): Touch {
     }
   }
   return {start, path};
+}
+
+// Selenium Ruby pads the second pointer with zero-length pauses after release.
+export function pinchSteps({actions}: Source) {
+  let end = actions.length;
+  while (end && actions[end - 1].type === 'pause' && durationOf(actions[end - 1]) === 0) end--;
+  return actions.slice(0, end);
+}
+
+// ApkSim moves both fingers horizontally about a fixed, integer center.
+// Reject trajectories that would move a different part of the screen.
+export function pinchFromTouches(a: Touch, b: Touch) {
+  const [left, right] = a.start.x < b.start.x ? [a, b] : [b, a];
+  const [l] = left.path;
+  const [r] = right.path;
+  const x = (left.start.x + right.start.x) / 2;
+  const y = left.start.y;
+  if (
+    left.path.length !== 1 ||
+    right.path.length !== 1 ||
+    typeof l === 'number' ||
+    typeof r === 'number' ||
+    !Number.isSafeInteger(x) ||
+    left.start.x >= right.start.x ||
+    l.x >= r.x ||
+    l.x === left.start.x ||
+    l.x + r.x !== 2 * x ||
+    right.start.y !== y ||
+    l.y !== y ||
+    r.y !== y ||
+    l.duration !== r.duration
+  ) {
+    throw new errors.UnsupportedOperationError(
+      'Expected one symmetric horizontal pinch with equal move durations',
+    );
+  }
+  return {x, y, from: right.start.x - x, to: r.x - x, duration: l.duration};
+}
+
+export type PinchArgs = [
+  percent: number,
+  elementId?: string,
+  left?: number,
+  top?: number,
+  width?: number,
+  height?: number,
+  speed?: number,
+];
+
+export function areaPinch(
+  open: boolean,
+  area: {x?: number; y?: number; width?: number; height?: number},
+  percent: number,
+  speed: number,
+) {
+  const {x, y, width, height} = area;
+  if (
+    x == null ||
+    y == null ||
+    width == null ||
+    height == null ||
+    ![x, y, width, height].every(Number.isFinite) ||
+    x < 0 ||
+    y < 0 ||
+    width < 5 ||
+    height < 1
+  )
+    throw new errors.InvalidArgumentError('Provide an elementId or a valid pinch rectangle');
+  if (!Number.isFinite(percent) || percent <= 0 || percent > 1)
+    throw new errors.InvalidArgumentError('Pinch percent must be in (0, 1]');
+  if (!Number.isFinite(speed) || speed <= 0)
+    throw new errors.InvalidArgumentError('Pinch speed must be positive');
+
+  // Keep the two contacts distinct and inside the horizontal bounds.
+  const center = Math.floor(x + width / 2);
+  const radius = Math.min(center - Math.ceil(x), Math.ceil(x + width) - 1 - center);
+  if (radius < 2) throw new errors.InvalidArgumentError('Pinch area is too small');
+  const outer = Math.max(2, Math.round(radius * percent));
+  const duration = Math.max(1, Math.round((1000 * (outer - 1)) / speed));
+  durationOf({duration});
+  return {
+    x: center,
+    y: Math.floor(y + height / 2),
+    from: open ? 1 : outer,
+    to: open ? outer : 1,
+    duration,
+  };
 }
 
 // Validate the entire sequence before sending any input. Keys cannot be held

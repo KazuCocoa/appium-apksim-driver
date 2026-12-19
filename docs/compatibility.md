@@ -78,7 +78,8 @@ CLI 1.1.17205650, API 37 and WSL 2. These are functional checks. The
 | Send keys and clear | Matched | `Hello 日本語` round-tripped and cleared in Compose. Masked or selected text can behave differently. |
 | Click, element text and rectangle | Matched | The counter changed after a click. The list rectangle supplied gesture coordinates. Screen offsets can differ. |
 | W3C single-touch swipes | Matched | Relative moves, a two-step swipe and a pause revealed row 9 and restored row 0. |
-| Other W3C actions | Partial | One touch or keyboard source in `NATIVE_APP`. WebView actions, multi-touch, modifier chords and held keys across commands are unsupported. See [action limits](../README.md#commands). |
+| Pinch gestures | Partial | `mobile: pinchOpenGesture`, `mobile: pinchCloseGesture` and [symmetric horizontal W3C pinches](#pinch-gestures) in `NATIVE_APP`. |
+| Other W3C actions | Partial | One touch or keyboard source in `NATIVE_APP`. WebView actions, modifier chords and held keys across commands are unsupported. See [action limits](../README.md#commands). |
 | Screen recording | Partial | ApkSim uses `mobile: startRecordingScreen` and `mobile: stopRecordingScreen`. The [Ruby example](../examples/recording.rb) uses `mobile: startMediaProjectionRecording` and `mobile: stopMediaProjectionRecording` on UA2 (API 29+). Both return Base64 MP4. See [capture modes and option limits](architecture.md#screen-recording-options). |
 | Full and element screenshots | Implemented | The driver returns a PNG or crops the current screenshot. Pixel equivalence depends on rendering and device profile. |
 | Orientation, window size, keyboard, alerts and logcat | Partial | Profile limits apply. Keyboard visibility reflects the IME request. Alert handling uses framework IDs. Logcat reads at most 500 lines per request. |
@@ -113,3 +114,15 @@ anonymous wrappers and explicitly listed UA2-only metadata are outside this
 contract. Missing IDs and descriptions are omitted so XPath presence tests
 work. Empty text is preserved. The WebDriver attribute endpoint still returns
 the string "null" for missing IDs and descriptions.
+
+## Pinch gestures
+
+ApkSim exposes `input pinch CX CY R1 R2 MS`. It controls the distance of two
+fingers from a fixed center on a horizontal line. The [Compose test](../examples/compose.rb)
+checks the change in distance reported by Android touch events on both drivers.
+Exact paths and app-specific zoom factors may differ from UiAutomator2.
+
+ApkSim rejects W3C sequences that require independent pointers, including
+rotation, vertical or diagonal pinches, parallel swipes, asymmetric motion,
+different move durations, holds during the pinch and three or more fingers.
+Use UiAutomator2 for those tests. See the [supported sequence](../README.md#commands).

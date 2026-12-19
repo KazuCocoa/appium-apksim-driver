@@ -66,7 +66,14 @@ export const WINDOW_FPS = 15;
 
 const uploadParams = ['remotePath', 'user', 'pass', 'method', 'headers', 'fileFieldName', 'formFields'] as const;
 
+const pinchParams = {
+  required: ['percent'],
+  optional: ['elementId', 'left', 'top', 'width', 'height', 'speed'],
+} as const;
+
 export const EXECUTE_METHOD_MAP = {
+  'mobile: pinchOpenGesture': {command: 'mobilePinchOpenGesture', params: pinchParams},
+  'mobile: pinchCloseGesture': {command: 'mobilePinchCloseGesture', params: pinchParams},
   'mobile: startRecordingScreen': {
     command: 'mobileStartRecordingScreen',
     params: {optional: ['videoSize', 'timeLimit', 'bitRate', 'forceRestart', 'bugReport', ...uploadParams]},

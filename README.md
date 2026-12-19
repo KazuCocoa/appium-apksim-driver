@@ -447,7 +447,7 @@ commands are supported.
   a JSON-quoted string. Clear uses the reported text length around the cursor.
   Masked editors and active selections may behave differently.
 - W3C actions require `NATIVE_APP`. In a WebView, use element commands for clicks and text input.
-- W3C touch actions use one touch source and button 0. Start each gesture
+- Single-finger W3C actions use one touch source and button 0. Start each gesture
   with a viewport or native element move, then press, move or pause as
   needed, and release. While pressed, `origin: "pointer"` adds offsets to the
   previous position. Move and pause durations are limited to 0–5000 ms each.
@@ -456,6 +456,17 @@ commands are supported.
   Printable characters use the simulator's text input. Special keys include
   Backspace, Tab, Enter, Escape, Space, arrows and Delete. Modifier chords
   and holding keys between commands are unsupported.
+- Native pinches accept `mobile: pinchOpenGesture` and `mobile: pinchCloseGesture`.
+  Supply `percent` in (0, 1] and either `elementId` or `left`, `top`, `width`, `height`.
+  Optional `speed` is in pixels per second and defaults to 1000 × display density.
+  ApkSim moves two fingers horizontally around the area center. The outer
+  radius uses the requested fraction of the available horizontal radius.
+  The inner radius is one pixel. Durations over 5000 ms are rejected.
+- For a W3C pinch use two distinct touch IDs. Each finger moves to its
+  start, presses button 0, moves once for the same duration, then releases.
+  Both fingers must stay at the same Y coordinate and move symmetrically
+  about a fixed integer center without meeting or crossing. See the
+  [shared Ruby example](examples/compose.rb) and [multi-touch limits](docs/compatibility.md#pinch-gestures).
 
 For example, send this payload to `POST /session/{sessionId}/actions`.
 
@@ -471,7 +482,7 @@ For example, send this payload to `POST /session/{sessionId}/actions`.
 Use explicit waits for changes to the app. The source is a subset of Android view
 attributes. Element references use window and view paths plus identity attributes
 and a cache of 1,000 references or enough for the latest batch, whichever is larger. Find elements again after list recycling or layout changes.
-Multi-touch is unsupported. WebView modes are described above.
+WebView modes are described above.
 See [Requirements](#requirements) for supported hosts and Windows setup.
 
 ### Page source compatibility

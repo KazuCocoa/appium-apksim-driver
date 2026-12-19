@@ -18,6 +18,27 @@ begin
   driver.find_element(:id, 'row0')
   rect = list.rect
   x = rect.x + rect.width / 2
+  wait = Selenium::WebDriver::Wait.new(timeout: 5)
+  check_pinch = ->(direction) { wait.until { driver.find_element(:id, 'status').text == "Pinch #{direction}" } }
+  driver.execute_script('mobile: pinchOpenGesture', {elementId: list.id, percent: 0.6})
+  check_pinch.call('open')
+  area = {left: rect.x, top: rect.y, width: rect.width, height: rect.height}
+  driver.execute_script('mobile: pinchCloseGesture', area.merge(percent: 0.6, speed: 900))
+  check_pinch.call('close')
+
+  y = rect.y + rect.height / 2
+  fingers = [-1, 1].map do |side|
+    touch = Selenium::WebDriver::Interactions.pointer(:touch, name: "finger#{side}")
+    touch.create_pointer_move(duration: 0, x: x + side * 60, y: y, origin: :viewport)
+    touch.create_pointer_down(:left)
+    touch.create_pointer_move(duration: 0.4, x: x + side * 240, y: y, origin: :viewport)
+    touch.create_pointer_up(:left)
+    touch
+  end
+  driver.action(devices: fingers).perform
+  check_pinch.call('open')
+  puts 'PASS mobile and W3C pinch gestures'
+
   finger = Selenium::WebDriver::Interactions.pointer(:touch, name: 'finger')
   finger.create_pointer_move(duration: 0, x: x, y: rect.y + rect.height * 9 / 10, origin: :viewport)
   finger.create_pointer_down(:left)
@@ -26,7 +47,6 @@ begin
   driver.action(devices: [finger]).perform
   driver.find_element(:id, 'row9')
 
-  wait = Selenium::WebDriver::Wait.new(timeout: 5)
   editor.send_keys('Hello 日本語')
   wait.until { editor.text == 'Hello 日本語' }
   driver.find_element(:accessibility_id, 'Send').click

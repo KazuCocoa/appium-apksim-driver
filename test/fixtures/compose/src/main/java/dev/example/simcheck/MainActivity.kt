@@ -1,6 +1,8 @@
 package dev.example.simcheck
 
 import android.os.Bundle
+import android.view.MotionEvent
+import kotlin.math.hypot
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -18,17 +20,40 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
+    private val status = mutableStateOf("Ready")
+    private var initialSpan = 0f
+    private var pinch: String? = null
+
+    // Observe both fingers before the scrolling list can consume their motion.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) pinch = null
+        if (event.pointerCount == 2) {
+            val span = hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0))
+            when (event.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN -> initialSpan = span
+                MotionEvent.ACTION_POINTER_UP -> pinch = when {
+                    span > initialSpan -> "Pinch open"
+                    span < initialSpan -> "Pinch close"
+                    else -> "Unchanged span"
+                }
+            }
+        }
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP) pinch?.let { status.value = it }
+        return handled
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Screen() }
+        setContent { Screen(status) }
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Screen() {
+private fun Screen(result: MutableState<String>) {
     var text by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Ready") }
+    var status by result
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.padding(16.dp)) {
         BasicText(status, Modifier.testTag("status").height(40.dp))
         BasicTextField(text, { text = it }, singleLine = true,
