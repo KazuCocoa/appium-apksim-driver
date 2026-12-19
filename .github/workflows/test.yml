@@ -110,11 +110,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # Both benchmarks import the driver's W3C constants. UA2 runs its own pinned server.
+      - run: npm ci
       - name: Build and test the driver
         if: matrix.driver == 'ApkSim'
-        run: |
-          npm ci
-          npm test
+        run: npm test
       - uses: actions/download-artifact@v8
         with:
           name: android-fixtures

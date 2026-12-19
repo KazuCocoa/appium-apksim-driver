@@ -1,6 +1,7 @@
 // A single-window recorder for managed ApkSim launches on macOS 15+.
 // ScreenCaptureKit writes the MP4. stdout signals readiness, stdin EOF
 // or a line requests finalization, and the delegate confirms file closure.
+import AppKit
 import AVFoundation
 import Foundation
 import ScreenCaptureKit
@@ -14,6 +15,7 @@ func fail(_ message: String) -> Never {
 final class Recorder: NSObject, SCRecordingOutputDelegate, SCStreamDelegate {
     var stream: SCStream?
 
+    @MainActor
     func start() async throws {
         let arguments = CommandLine.arguments
         let owners = Set(arguments[1].split(separator: ",").compactMap { Int32($0) })
@@ -72,9 +74,12 @@ if CommandLine.arguments.contains("--check") {
 guard CGPreflightScreenCaptureAccess() else {
     fail("Screen recording access is required for window capture. Use headless mode or grant access.")
 }
+// Keep the main thread alive for AppKit while ScreenCaptureKit resolves the window.
+let application = NSApplication.shared
+application.setActivationPolicy(.prohibited)
 let recorder = Recorder()
 Task {
     do { try await recorder.start() }
     catch { fail(error.localizedDescription) }
 }
-dispatchMain()
+application.run()

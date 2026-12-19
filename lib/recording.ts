@@ -168,7 +168,7 @@ async function begin(source: Source, path: string, config: ReturnType<typeof rec
   let failure: Error | undefined;
   let timer: NodeJS.Timeout | undefined;
   child.stderr.on('data', (chunk) => {
-    diagnostic = (diagnostic + chunk).slice(-1000);
+    diagnostic = (diagnostic + chunk).slice(0, 2500);
   });
   child.stdin.on('error', () => {}); // The exit status reports an encoder that closed its pipe.
   const closed = new Promise<void>((resolve) => {

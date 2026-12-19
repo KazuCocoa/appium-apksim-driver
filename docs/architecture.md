@@ -297,9 +297,13 @@ start and stop. Output size is 540 × 1200. Higher is better.
 
 | Host and backend | Off (loops/s) | On (loops/s) | Change |
 | --- | ---: | ---: | ---: |
+| Ubuntu 24.04 CI, headless | 39.37 | 29.55 | −24.9% |
+| Ubuntu 24.04 CI, Xvfb | 29.40 | 29.72 | +1.1% |
+| macOS 15 arm64 CI, headless | 23.10 | 18.09 | −21.7% |
 | WSL2 local, headless | 46.74 | 41.66 | −10.9% |
 | WSL2 local, isolated Xvfb | 30.17 | 32.02 | +6.1% |
 
+[CI measurements](https://github.com/KazuCocoa/appium-apksim-driver/actions/runs/50439136557) use separate hosts. Compare within rows.
 The local Xvfb run used a writable socket directory through proot. Window
 rendering already affects the baseline. A small positive change in a short
 run is not evidence of a speedup. CI prints timings without enforcing a
