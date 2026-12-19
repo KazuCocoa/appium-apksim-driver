@@ -39,7 +39,7 @@ import {
 } from './constants.js';
 import {DeviceDriver} from './device.js';
 import {hasNativeLaunchOptions, launch, type LaunchOptions} from './launch.js';
-import {request, socketPath} from './socket.js';
+import {ControlSocket, socketPath} from './socket.js';
 import {attribute, focusedWindow, locate, serialize, snapshot, type Item, type Tree} from './source.js';
 import {findWeb, openBridge, webCommands, webStrategies} from './webview.js';
 
@@ -145,6 +145,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async deleteSession(id?: string) {
+    this.closeControl();
     this.bridge?.close();
     this.bridge = undefined;
     this.context = NATIVE_CONTEXT;
@@ -163,7 +164,8 @@ export class ApkSimDriver extends DeviceDriver {
   command(line: string) {
     if (this.opts.apksimWebViewRunner)
       throw new errors.UnsupportedOperationError('No native socket in instrumentation mode');
-    return request(this.path, line);
+    this.control ??= new ControlSocket(this.path);
+    return this.control.request(line);
   }
 
   async tree(): Promise<Tree> {

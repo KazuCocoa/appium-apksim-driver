@@ -19,11 +19,13 @@ import {
   NATIVE_CONTEXT,
   SENSOR_POSES,
 } from './constants.js';
+import type {ControlSocket} from './socket.js';
 import {focusedWindow, type Item, type Tree} from './source.js';
 import type {launch} from './launch.js';
 
 export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAINTS> {
   desiredCapConstraints = CAPABILITY_CONSTRAINTS;
+  protected control?: ControlSocket;
   process?: Awaited<ReturnType<typeof launch>>;
   packageName?: string;
   lastLogLines?: string[];
@@ -32,6 +34,11 @@ export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAI
   context = NATIVE_CONTEXT;
   refs = new Map<string, {path: string; identity: string}>();
   idsByPath = new Map<string, string>();
+
+  protected closeControl() {
+    this.control?.close();
+    this.control = undefined;
+  }
 
   resetElements() {
     this.refs.clear();
@@ -205,6 +212,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAI
       throw new errors.InvalidArgumentError('Package is not installed: ' + appId);
     const running = state === APP_STATE.FOREGROUND;
     if (activate === running) return false;
+    this.closeControl();
     this.resetElements();
     this.lastLogLines = undefined;
     await this.setContext(NATIVE_CONTEXT);
@@ -214,6 +222,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAI
         await this.configureEnvironment();
       } catch (err) {
         // A live socket would make the next activateApp skip configuration.
+        this.closeControl();
         await this.process.terminate();
         throw err;
       }

@@ -80,10 +80,28 @@ When typing a command in a shell, follow that shell's quoting rules.
 
 ## Native commands
 
-[The socket client](../lib/socket.ts) opens one Unix connection per simulator
-command at `~/.apksim/run/<instance>/control.sock`. A WebDriver request can
-require several socket commands. The client writes one line, closes the write
-side and checks the reply header and payload length.
+[The socket client](../lib/socket.ts) serializes native commands on a
+session-owned Unix connection at `~/.apksim/run/<instance>/control.sock`.
+Each command ends with a newline. The peer replies with `OK <byte count>`
+and a newline followed by exactly that many bytes, or an `ERR` line.
+Binary payloads can contain newlines. Reading to EOF would block reuse.
+
+ApkSim accepts repeated commands but services only one connection at a
+time. In a two-client check, the second ping waited 705 ms while the first
+connection was held for 700 ms. The driver releases the socket after
+10 ms idle or 40 ms of continuous use, whichever comes first. A command
+already in progress finishes before release, so these are not hard bounds
+on CLI latency. Launch probes and shutdown use one-shot connections.
+App lifecycle changes and session deletion close the session socket.
+
+After a disconnect the next command opens a new socket. If a reused
+connection fails during a read, only `ping` and `dump-views` are eligible
+for one retry on reset or broken pipe, within the original deadline.
+A timeout, malformed frame or simulator error discards the connection.
+An input command may already have taken effect when the reply is lost.
+The driver reports that failure without replaying the gesture or typing.
+
+See [socket performance and external command latency](comparisons.md#control-socket-reuse).
 
 | WebDriver operation | Driver implementation |
 | --- | --- |
@@ -237,3 +255,56 @@ Sharing a snapshot during validation reduced two reads to one for a swipe
 between two elements. See the [measurement procedure](../test/bench/README.md#view-dump-cost).
 Revisit cross-command reuse if a future simulator can reliably report
 changes to all visible attributes, bounds, focus and windows.
+
+## Screen recording options
+
+Recording is experimental and is not a driver command. ApkSim in Android
+CLI 1.1.17205650 lists PNG screenshots and compositor diagnostics in
+`ctl help`. We found no raw frame or video stream there. Reusing the
+connection did not reduce PNG capture time (100.20 vs 100.44 ms for
+1080 × 2400). Capturing PNGs while running tests also competes for the
+same command channel.
+
+### Linux and WSL 2
+
+A proof of concept displayed the app with `--window`, `--scale 0.666667`
+and `--fixed-size` on a private, authenticated 720 × 1600 Xvfb display. FFmpeg
+used `x11grab`, H.264 and two encoder threads. Capture only a display
+dedicated to one simulator. This requires a window even if the user
+cannot see the virtual display.
+
+| Renderer | No recording | 15 fps | 30 fps |
+| --- | ---: | ---: | ---: |
+| Auto (llvmpipe) | 29.33 | 29.17 | 28.37 |
+| Software | 33.28 | 32.35 | 30.09 |
+
+Values are median Compose loops/s over three 4.2-second trials per
+condition. Each loop selected a row, verified its label, found the editor
+by XPath and checked XML. One stale row reference was retried during
+warm-up for each renderer, with no retries in the timed loops. Headless auto rendering without recording gave
+33.43 loops/s. The 30 fps MP4 showed scrolling, input and submission.
+Output frame rate does not guarantee a new app frame on every tick.
+
+### macOS
+
+Proposed design, **not tested on macOS**. Start ApkSim with a window in
+a logged-in graphical session. Use a small Swift helper on macOS 15+
+with [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos).
+
+1. Resolve the owning process of the actual simulator window, not just
+   the Android CLI launcher. Match the PID and window ID in
+   `SCShareableContent`. Fail if the selection is missing or ambiguous.
+2. Use [SCContentFilter(desktopIndependentWindow:)](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/init%28desktopindependentwindow%3A%29)
+   with `SCStream` to restrict capture to the selected window. Do not
+   fall back to the desktop. Check whether dialogs use separate windows.
+3. Set the output dimensions and minimum frame interval, turn off cursor
+   and audio capture, then attach [SCRecordingOutput](https://developer.apple.com/videos/play/wwdc2024/10088/)
+   with a supported codec and file type. Wait for the recording delegate
+   to finish before returning the file.
+
+The capture process needs [screen recording permission](https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac).
+Do not assume a headless CI runner has a window or permission. Before
+enabling this path, test permission denial, Retina scaling, occlusion,
+minimization, dialogs and two concurrent simulator windows. Verify that
+no unrelated window appears in the output and repeat the same 15/30 fps
+benchmark on Apple silicon. Linux measurements do not predict Mac costs.

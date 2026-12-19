@@ -117,3 +117,66 @@ serialization fell from 297,200 to 285,946 characters and from 3.25 to
 3.11 ms per call (median of 30 alternating batches of 25). A slower
 `contains()` result on a reused tree did not repeat over 150 alternating
 samples (2.46 vs 2.43 ms). These replay times exclude socket and HTTP I/O.
+
+## Control socket reuse
+
+Baseline `3f2b8d2` opened a connection per command. The new
+[transport](architecture.md#native-commands) keeps a connection for up
+to 10 ms of idle time and yields after 40 ms of continuous use, between
+commands. This trades some external command latency for faster repeated
+lookups. A long command such as a screenshot can still hold the socket
+until its response arrives.
+
+### Repeated requests
+
+The [paired HTTP client](../test/bench/paired.mjs) alternated the old and
+new driver against one running Compose instance on WSL 2 with Node 24,
+Appium 4.1.0 and Android CLI 1.1.17205650. Each of three runs had a warm-up
+and 12 measured rounds. Values are medians over 36 batches of 100 requests
+with live server logs. Faster rounds compare the two builds within a round.
+The last column repeats the comparison with verbose logs written to a
+Windows-mounted file from Linux. That extra I/O increases absolute times
+and can mask the benefit of reuse.
+
+| Operation | Before ms | After ms | Change | Faster rounds | Change with file logging |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Page source | 167.47 | 154.67 | -7.6% | 32/36 | -3.0% |
+| ID | 182.08 | 171.86 | -5.6% | 30/36 | -3.1% |
+| Accessibility ID | 184.02 | 171.11 | -7.0% | 32/36 | -4.0% |
+| XPath by ID | 184.42 | 168.98 | -8.4% | 33/36 | -2.5% |
+| Compound XPath | 182.79 | 173.64 | -5.0% | 31/36 | -4.3% |
+| Element text | 163.13 | 151.24 | -7.3% | 32/36 | -3.4% |
+
+These are lookup and source timings on a small unchanged UI. Reuse does
+not skip a hierarchy read. Direct socket experiments before adding idle
+and age limits showed a median 0.44 to 0.27 ms for ping, 1.07 to 0.94 ms
+for dump-views, and 100.20 to 100.44 ms for screenshots. PNG generation
+dominates capture time.
+
+### Sharing with external tools
+
+A separate client connected to the same running Compose instance.
+The direct ping uses a one-shot socket. The CLI test times the whole
+`android --no-metrics apksim -- ctl INSTANCE ping` process. The busy test
+continuously requested `dump-views` and varied the peer arrival time.
+The idle test started its peer immediately after one dump.
+
+| External request | Samples per build | Median before ms | Median after ms | Max after ms |
+| --- | ---: | ---: | ---: | ---: |
+| Direct ping just after a dump | 15 | 1.1 | 11.7 | 12.7 |
+| Direct ping while polling | 15 | 0.6 | 21.8 | 40.6 |
+| CLI ping while polling | 6 | 577.1 | 588.7 | 630.5 |
+
+All pings succeeded, including a final ping after closing the client.
+An earlier 25 ms idle / 100 ms age trial made a busy peer wait up to
+96.6 ms. This led to the shorter release intervals. CLI startup varied
+by more than the median difference. Do not treat these observations as
+latency guarantees.
+
+To repeat, build both revisions and use [the paired benchmark](../test/bench/README.md#compare-two-builds).
+For the external probe, use a dedicated running ApkSim instance without
+another active client, and set `ANDROID_CLI` to the Android CLI executable.
+
+```sh
+node test/bench/socket-sharing.mjs INSTANCE /absolute/path/to/previous/build/lib/socket.js
+```

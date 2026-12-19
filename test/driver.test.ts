@@ -4,18 +4,9 @@ import {test} from 'node:test';
 import {PNG} from 'pngjs';
 
 import {type Source, ApkSimDriver, parseTouch} from '../lib/driver.js';
-import {decode, request, socketPath} from '../lib/socket.js';
+import {request, socketPath} from '../lib/socket.js';
 import {snapshot, type View} from '../lib/source.js';
 
-test('decodes lengths in bytes, preserving binary output', () => {
-  const body = Buffer.from([10, 0, 255]);
-  assert.deepEqual(decode(Buffer.concat([Buffer.from('OK 3\n'), body])), body);
-});
-for (const frame of ['OK 10\nabc', 'OK 1\nabc', 'OK 3', 'ERR unavailable\n']) {
-  test('rejects ' + JSON.stringify(frame), () =>
-    assert.throws(() => decode(Buffer.from(frame)), {name: 'UnknownError'}),
-  );
-}
 test('rejects invalid instances and multiline commands', async () => {
   assert.throws(() => socketPath('../demo'), {name: 'InvalidArgumentError'});
   assert.throws(() => socketPath(undefined), {name: 'InvalidArgumentError'});

@@ -30,6 +30,8 @@ export const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 export const CROP_PNG_OPTIONS = {filterType: 0, deflateStrategy: 0, deflateLevel: 6} as const;
 export const MAX_RESPONSE_BYTES = 32 * util.MiB;
 
+export const SOCKET_IDLE_MS = 10;
+export const SOCKET_MAX_AGE_MS = 40;
 export const SOCKET_TIMEOUT_MS = 10000;
 export const WEBVIEW_HANDSHAKE_TIMEOUT_MS = 3000;
 export const CLI_TIMEOUT_MS = 30000;
