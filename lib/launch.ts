@@ -31,6 +31,7 @@ import {
   LAUNCH_TIMEOUT_MS,
   WEBVIEW_RUNNER,
 } from './constants.js';
+import {startDisplay} from './display.js';
 import {request, socketPath} from './socket.js';
 
 export interface LaunchOptions {
@@ -41,6 +42,7 @@ export interface LaunchOptions {
   fullReset?: boolean;
   autoLaunch?: boolean;
   apksimProfile?: string;
+  apksimWindow?: boolean;
   apksimNightMode?: boolean;
   apksimSensorPose?: string;
   apksimWebView?: boolean;
@@ -76,6 +78,7 @@ export function hasNativeLaunchOptions(opts: Partial<LaunchOptions>) {
     opts.autoLaunch === false ||
     opts.fullReset ||
     opts.apksimProfile ||
+    opts.apksimWindow ||
     opts.apksimNightMode != null ||
     opts.apksimSensorPose ||
     opts.apksimWebView,
@@ -119,8 +122,10 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
   if (reservedInstances.has(instance)) throw new ApkSimEnvironmentError('Instance already in use');
   reservedInstances.add(instance);
   let cleanDir: string | undefined;
+  let display: Awaited<ReturnType<typeof startDisplay>> | undefined;
   const release = async () => {
     reservedInstances.delete(instance);
+    await display?.stop();
     if (cleanDir) await fs.rimraf(cleanDir);
   };
   try {
@@ -137,8 +142,13 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
     }
     const sim = await createSim(cleanDir ? basename(cleanDir) : instance);
     const isInstalled = async (appId: string) => (await sim.listPackages()).includes(appId);
-    const startApp = (options: StartAppOptions) => startAndWait(sim, path, {...options, env}, runnerReady);
-    let stopApp: (() => Promise<void>) | undefined;
+    if (opts.apksimWindow && process.platform === 'linux') {
+      display = await startDisplay();
+      env = {...env, ...display.env};
+    }
+    const startApp = (options: StartAppOptions) =>
+      startAndWait(sim, path, {...options, env, window: opts.apksimWindow}, runnerReady);
+    let active: Awaited<ReturnType<typeof startApp>> | undefined;
     if (opts.autoLaunch === false) {
       if (!opts.appPackage) throw new ApkSimArgumentError('autoLaunch=false requires appPackage');
       await ensureStopped(path);
@@ -146,15 +156,19 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
       if (!(await isInstalled(opts.appPackage)))
         throw new ApkSimArgumentError('Package is not installed: ' + opts.appPackage);
     } else {
-      stopApp = await startApp(target);
+      active = await startApp(target);
     }
 
     return {
       path,
       isInstalled,
+      display,
+      get pid() {
+        return active?.pid;
+      },
       async terminate() {
-        await stopApp?.();
-        stopApp = undefined;
+        await active?.stopApp();
+        active = undefined;
       },
       async restart() {
         await this.terminate();
@@ -162,7 +176,7 @@ export async function launch(opts: LaunchOptions, env?: Record<string, string>, 
         const launcher = opts.appPackage
           ? {appPackage: opts.appPackage, profile: target.profile}
           : {...target, appActivity: undefined};
-        stopApp = await startApp(launcher);
+        active = await startApp(launcher);
       },
       async stop() {
         try {
@@ -228,7 +242,7 @@ async function startAndWait(
     const deadline = performance.now() + LAUNCH_TIMEOUT_MS;
     while (run.process.isRunning && performance.now() < deadline) {
       const ready = runnerReady ? runnerReady() : await hasViewRoot(path);
-      if (ready) return stopApp;
+      if (ready) return {stopApp, pid: run.process.pid};
       await wait(runnerReady ? 50 : 40);
     }
     throw await launchFailure(run, runnerReady ? 'instrument' : 'run', () => diagnostic);

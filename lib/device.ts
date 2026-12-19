@@ -19,12 +19,14 @@ import {
   NATIVE_CONTEXT,
   SENSOR_POSES,
 } from './constants.js';
+import {ScreenRecorder} from './recording.js';
 import type {ControlSocket} from './socket.js';
 import {focusedWindow, type Item, type Tree} from './source.js';
 import type {launch} from './launch.js';
 
 export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAINTS> {
   desiredCapConstraints = CAPABILITY_CONSTRAINTS;
+  protected readonly recorder = new ScreenRecorder();
   protected control?: ControlSocket;
   process?: Awaited<ReturnType<typeof launch>>;
   packageName?: string;
@@ -212,6 +214,7 @@ export abstract class DeviceDriver extends BaseDriver<typeof CAPABILITY_CONSTRAI
       throw new errors.InvalidArgumentError('Package is not installed: ' + appId);
     const running = state === APP_STATE.FOREGROUND;
     if (activate === running) return false;
+    await this.recorder.finish();
     this.closeControl();
     this.resetElements();
     this.lastLogLines = undefined;

@@ -179,12 +179,28 @@ Both runs should print `Sent: Hello 日本語` and exit successfully.
 with ApkSim on Appium 4.1.0 and UiAutomator2 7.0.0 on Appium 3.4.2
 using an API 35 Android Emulator.
 
+### Screen recording
+
+Install FFmpeg with libx264 on the Appium host for headless ApkSim recording.
+With the same Compose APK and environment as above, run
+`ruby examples/recording.rb` to write `recording.mp4` on either driver.
+
+```ruby
+driver.start_recording_screen(video_size: '540x1200', time_limit: '30')
+# Perform actions here.
+File.binwrite('recording.mp4', Base64.strict_decode64(driver.stop_recording_screen))
+```
+
+Headless ApkSim targets 2 fps. For smoother capture set `APKSIM_WINDOW=1`
+in the example. See [platform requirements, limitations and timings](docs/architecture.md#screen-recording-options).
+
 ### Managed session capabilities
 
 Managed sessions accept the following optional capabilities.
 
 | Capability | Values |
 | --- | --- |
+| `appium:apksimWindow` | Launch with a window for higher frame rate recording (default false) |
 | `appium:appActivity` | Initial activity, such as `.DetailActivity` or its fully qualified class name |
 | `appium:appWaitActivity` | Comma-separated activity names with optional wildcards. Defaults to appActivity. |
 | `appium:appWaitPackage` | Expected focused package. Defaults to appPackage. |

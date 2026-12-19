@@ -353,6 +353,8 @@ test('failed activation stops the process so retry applies the environment again
   driver.queryAppState = async () => (running ? 4 : 1);
   driver.process = {
     path: '',
+    display: undefined,
+    pid: undefined,
     isInstalled: async () => true,
     stop: async () => {},
     restart: async () => {

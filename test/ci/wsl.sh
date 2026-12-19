@@ -5,7 +5,7 @@ uname -r | grep -i 'WSL2'
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq curl ca-certificates xz-utils ruby-full build-essential git libdigest-sha-perl \
-  libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libasound2t64 libx11-6 libxext6 libxi6 libxtst6 libxrender1 fontconfig
+  ffmpeg libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libasound2t64 libx11-6 libxext6 libxi6 libxtst6 libxrender1 fontconfig
 
 useradd -m -s /bin/bash tester
 mkdir /home/tester/driver

@@ -44,3 +44,4 @@ trap 'kill "$server" ${emulator:-} || true' EXIT
 curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4723/status
 COMPOSE_SOURCE=compose.xml ruby examples/compose.rb
 bash test/webview/run.sh "$PWD/fixtures"
+bash test/ci/recording.sh

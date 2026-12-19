@@ -50,11 +50,29 @@ export const CAPABILITY_CONSTRAINTS = {
   appWaitDuration: {isNumber: true},
   autoLaunch: {isBoolean: true},
   apksimProfile: {isString: true},
+  apksimWindow: {isBoolean: true},
   apksimNightMode: {isBoolean: true},
   apksimSensorPose: {isString: true},
   apksimWebViewRunner: {isBoolean: true},
   apksimWebView: {isBoolean: true},
 } as const;
+
+// Appium 4 delegates these legacy routes to each driver. Android clients
+// send the same nested options object to both ApkSim and UiAutomator2.
+export const RECORDING_ROUTES = {
+  '/session/:sessionId/appium/start_recording_screen': {
+    POST: {command: 'startRecordingScreen', payloadParams: {optional: ['options']}},
+  },
+  '/session/:sessionId/appium/stop_recording_screen': {
+    POST: {command: 'stopRecordingScreen', payloadParams: {optional: ['options']}},
+  },
+} as const;
+export const RECORDING_DEFAULT_SECONDS = 180;
+export const RECORDING_MAX_SECONDS = 1800;
+export const RECORDING_READY_MS = 30000;
+export const RECORDING_STOP_MS = 10000;
+export const HEADLESS_FPS = 2;
+export const WINDOW_FPS = 15;
 
 export const EXECUTE_METHOD_MAP = {
   'mobile: getCurrentActivity': {command: 'getCurrentActivity'},

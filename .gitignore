@@ -14,3 +14,4 @@ test/fixtures/compose/local.properties
 # Local benchmark output
 /*.jsonl
 /test/bench/*.jsonl
+/recording.mp4

@@ -258,53 +258,51 @@ changes to all visible attributes, bounds, focus and windows.
 
 ## Screen recording options
 
-Recording is experimental and is not a driver command. ApkSim in Android
-CLI 1.1.17205650 lists PNG screenshots and compositor diagnostics in
-`ctl help`. We found no raw frame or video stream there. Reusing the
-connection did not reduce PNG capture time (100.20 vs 100.44 ms for
-1080 × 2400). Capturing PNGs while running tests also competes for the
-same command channel.
+[ScreenRecorder](../lib/recording.ts) implements the Android recording
+routes. It keeps one temporary MP4 per session. Stopping returns Base64
+or uploads to `remotePath` through Appium support (default PUT). Starting
+again returns the previous recording unless `forceRestart` discards it.
+A time limit or app termination finalizes the file for the next stop.
+Deleting the session discards it. There is no audio or Android
+`bugReport` overlay. WebView-only instrumentation lacks a control socket.
 
-### Linux and WSL 2
+- **Headless (default)** streams PNGs to FFmpeg with backpressure, targeting
+  2 fps. It requires no desktop access. Screenshots share the command socket.
+  The constant-rate video can run short if commands prevent timely sampling.
+- **Linux window** uses [a private Xvfb display](../lib/display.ts) per
+  managed launch. FFmpeg captures the X11 window rectangle at 15 fps.
+  Install `xvfb xauth x11-utils ffmpeg` on Ubuntu. WSLg can mount a
+  read-only X11 socket directory. Use headless mode there.
+- **macOS window** requires macOS 15+, Xcode command line tools, a graphical
+  login and [Screen Recording permission](https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac).
+  [The Swift helper](../macos/record.swift) selects exactly one visible
+  layer-zero window belonging to the launcher or its descendants. Missing
+  permission or an ambiguous match fails the command. It never captures
+  the desktop. [ScreenCaptureKit](https://developer.apple.com/videos/play/wwdc2024/10088/)
+  writes H.264 MP4 at up to 15 fps and manages its own bit rate. Separate
+  dialog windows are outside this filter.
 
-A proof of concept displayed the app with `--window`, `--scale 0.666667`
-and `--fixed-size` on a private, authenticated 720 × 1600 Xvfb display. FFmpeg
-used `x11grab`, H.264 and two encoder threads. Capture only a display
-dedicated to one simulator. This requires a window even if the user
-cannot see the virtual display.
+Use `timeLimit` (1–1800 seconds, default 180), `videoSize` (even WIDTHxHEIGHT)
+and optionally `bitRate` (bits/s, FFmpeg only). FFmpeg needs libx264.
+Window capture is opt-in at launch. Keep window geometry fixed during capture.
 
-| Renderer | No recording | 15 fps | 30 fps |
+### Recording cost
+
+Run [the benchmark](../test/bench/recording.mjs) with the Compose APK in
+`APKSIM_APP` and Appium running. Set `APKSIM_WINDOW=0` or `1`, or set
+`ANDROID_SERIALS` for UiAutomator2 with idle timeout zero. Each loop finds
+and clicks a row, finds and reads its status, and checks fresh XML. After
+warm-up, average two 3-second samples per state (off/on/on/off), excluding
+start and stop. Output size is 540 × 1200. Higher is better.
+
+| Host and backend | Off (loops/s) | On (loops/s) | Change |
 | --- | ---: | ---: | ---: |
-| Auto (llvmpipe) | 29.33 | 29.17 | 28.37 |
-| Software | 33.28 | 32.35 | 30.09 |
+| WSL2 local, headless | 46.74 | 41.66 | −10.9% |
+| WSL2 local, isolated Xvfb | 30.17 | 32.02 | +6.1% |
 
-Values are median Compose loops/s over three 4.2-second trials per
-condition. Each loop selected a row, verified its label, found the editor
-by XPath and checked XML. One stale row reference was retried during
-warm-up for each renderer, with no retries in the timed loops. Headless auto rendering without recording gave
-33.43 loops/s. The 30 fps MP4 showed scrolling, input and submission.
-Output frame rate does not guarantee a new app frame on every tick.
-
-### macOS
-
-Proposed design, **not tested on macOS**. Start ApkSim with a window in
-a logged-in graphical session. Use a small Swift helper on macOS 15+
-with [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos).
-
-1. Resolve the owning process of the actual simulator window, not just
-   the Android CLI launcher. Match the PID and window ID in
-   `SCShareableContent`. Fail if the selection is missing or ambiguous.
-2. Use [SCContentFilter(desktopIndependentWindow:)](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/init%28desktopindependentwindow%3A%29)
-   with `SCStream` to restrict capture to the selected window. Do not
-   fall back to the desktop. Check whether dialogs use separate windows.
-3. Set the output dimensions and minimum frame interval, turn off cursor
-   and audio capture, then attach [SCRecordingOutput](https://developer.apple.com/videos/play/wwdc2024/10088/)
-   with a supported codec and file type. Wait for the recording delegate
-   to finish before returning the file.
-
-The capture process needs [screen recording permission](https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac).
-Do not assume a headless CI runner has a window or permission. Before
-enabling this path, test permission denial, Retina scaling, occlusion,
-minimization, dialogs and two concurrent simulator windows. Verify that
-no unrelated window appears in the output and repeat the same 15/30 fps
-benchmark on Apple silicon. Linux measurements do not predict Mac costs.
+The local Xvfb run used a writable socket directory through proot. Window
+rendering already affects the baseline. A small positive change in a short
+run is not evidence of a speedup. CI prints timings without enforcing a
+threshold. It also decodes the shared Ruby clip and checks for visible
+changes away from system bars. macOS always exercises headless capture
+and only runs the window test with permission.

@@ -25,6 +25,7 @@ export async function open(index, app) {
       }
     : {
         'appium:automationName': 'ApkSim',
+        'appium:apksimWindow': process.env.APKSIM_WINDOW === '1',
         'appium:apksimInstance': 'quality-' + process.pid + '-' + index,
         'appium:apksimProfile': 'phone-bars',
       };

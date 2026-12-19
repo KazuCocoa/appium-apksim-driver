@@ -34,11 +34,13 @@ import {
   NATIVE_STRATEGIES,
   PNG_END,
   PNG_HEADER,
+  RECORDING_ROUTES,
   POLL_INTERVAL_MS,
   WEBVIEW_PREFIX,
 } from './constants.js';
 import {DeviceDriver} from './device.js';
 import {hasNativeLaunchOptions, launch, type LaunchOptions} from './launch.js';
+import type {RecordingOptions} from './recording.js';
 import {ControlSocket, socketPath} from './socket.js';
 import {attribute, focusedWindow, locate, serialize, snapshot, type Item, type Tree} from './source.js';
 import {findWeb, openBridge, webCommands, webStrategies} from './webview.js';
@@ -61,6 +63,7 @@ export class ApkSimDriver extends DeviceDriver {
   bridge?: Awaited<ReturnType<typeof openBridge>>;
   nextId = 0;
 
+  static newMethodMap = RECORDING_ROUTES;
   static executeMethodMap = EXECUTE_METHOD_MAP;
 
   settings = new DeviceSettings({enableMultiWindows: false}, async (name, value) => {
@@ -145,6 +148,7 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async deleteSession(id?: string) {
+    await this.recorder.stop({}, true).catch((err) => this.log.warn(String(err)));
     this.closeControl();
     this.bridge?.close();
     this.bridge = undefined;
@@ -604,6 +608,19 @@ export class ApkSimDriver extends DeviceDriver {
 
   async releaseActions() {
     // All supported sequences include their own release.
+  }
+
+  async startRecordingScreen(options?: RecordingOptions) {
+    if (this.opts.apksimWebViewRunner)
+      throw new errors.UnsupportedOperationError('Recording requires a native socket');
+    return this.recorder.start({
+      command: (line) => this.command(line),
+      window: this.opts.apksimWindow ? this.process : undefined,
+    }, options);
+  }
+
+  async stopRecordingScreen(options?: RecordingOptions) {
+    return this.recorder.stop(options);
   }
 
   async getScreenshot() {

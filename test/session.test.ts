@@ -189,6 +189,8 @@ test('distinguishes missing and stopped packages and invalidates elements on ter
   let running = true;
   driver.process = {
     path: '',
+    display: undefined,
+    pid: undefined,
     isInstalled: async (id) => id === appPackage,
     terminate: async () => {
       running = false;
