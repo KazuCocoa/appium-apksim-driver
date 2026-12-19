@@ -17,6 +17,6 @@ export function createRequest(base, timeout) {
 
 export const request = createRequest(process.env.APPIUM_URL ?? 'http://127.0.0.1:4723', 150000);
 
-export function mobile(cmd, name) {
-  return cmd('/execute/sync', {script: 'mobile: ' + name, args: [{}]});
+export function mobile(cmd, name, options = {}) {
+  return cmd('/execute/sync', {script: 'mobile: ' + name, args: [options]});
 }

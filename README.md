@@ -186,10 +186,15 @@ With the same Compose APK and environment as above, run
 `ruby examples/recording.rb` to write `recording.mp4` on either driver.
 
 ```ruby
-driver.start_recording_screen(video_size: '540x1200', time_limit: '30')
+driver.execute_script('mobile: startRecordingScreen', {videoSize: '540x1200', timeLimit: 30})
 # Perform actions here.
-File.binwrite('recording.mp4', Base64.strict_decode64(driver.stop_recording_screen))
+video = driver.execute_script('mobile: stopRecordingScreen')
+File.binwrite('recording.mp4', Base64.strict_decode64(video))
 ```
+
+ApkSim uses W3C Execute Script with a flat options object and registers no
+dedicated recording endpoints. The example uses the Ruby recording helpers
+only for UiAutomator2.
 
 Headless ApkSim targets 2 fps. For smoother capture set `APKSIM_WINDOW=1`
 in the example. See [platform requirements, limitations and timings](docs/architecture.md#screen-recording-options).

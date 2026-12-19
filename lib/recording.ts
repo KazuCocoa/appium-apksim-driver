@@ -1,5 +1,5 @@
 /**
- * Implement Android's recording routes. A session owns one recording and
+ * Implement the mobile recording commands. A session owns one recording and
  * keeps its finished MP4 until stop, restart or session deletion. Headless
  * capture uses the same serialized socket as native commands. Windowed
  * capture never reads the control socket for frames.

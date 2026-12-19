@@ -258,8 +258,9 @@ changes to all visible attributes, bounds, focus and windows.
 
 ## Screen recording options
 
-[ScreenRecorder](../lib/recording.ts) implements the Android recording
-routes. It keeps one temporary MP4 per session. Stopping returns Base64
+[ScreenRecorder](../lib/recording.ts) handles `mobile: startRecordingScreen`
+and `mobile: stopRecordingScreen` through W3C Execute Script. Pass options
+directly in the first argument, without an `options` wrapper. It keeps one temporary MP4 per session. Stopping returns Base64
 or uploads to `remotePath` through Appium support (default PUT). Starting
 again returns the previous recording unless `forceRestart` discards it.
 A time limit or app termination finalizes the file for the next stop.

@@ -34,7 +34,6 @@ import {
   NATIVE_STRATEGIES,
   PNG_END,
   PNG_HEADER,
-  RECORDING_ROUTES,
   POLL_INTERVAL_MS,
   WEBVIEW_PREFIX,
 } from './constants.js';
@@ -63,7 +62,6 @@ export class ApkSimDriver extends DeviceDriver {
   bridge?: Awaited<ReturnType<typeof openBridge>>;
   nextId = 0;
 
-  static newMethodMap = RECORDING_ROUTES;
   static executeMethodMap = EXECUTE_METHOD_MAP;
 
   settings = new DeviceSettings({enableMultiWindows: false}, async (name, value) => {
@@ -215,8 +213,10 @@ export class ApkSimDriver extends DeviceDriver {
   }
 
   async execute(script: string | Function, args: unknown[] = []) {
-    if (this.context !== NATIVE_CONTEXT) return this.bridge!.run(script, args);
-    if (typeof script !== 'string' || !script.startsWith('mobile:')) throw new errors.NotImplementedError();
+    if (typeof script !== 'string' || !script.startsWith('mobile:')) {
+      if (this.context !== NATIVE_CONTEXT) return this.bridge!.run(script, args);
+      throw new errors.NotImplementedError();
+    }
     // appium_lib_core omits the space after the prefix.
     return this.executeMethod('mobile: ' + script.slice('mobile:'.length).trim(), args);
   }
@@ -610,7 +610,8 @@ export class ApkSimDriver extends DeviceDriver {
     // All supported sequences include their own release.
   }
 
-  async startRecordingScreen(options?: RecordingOptions) {
+  async mobileStartRecordingScreen(...args: unknown[]) {
+    const options = recordingArgs('mobile: startRecordingScreen', args);
     if (this.opts.apksimWebViewRunner)
       throw new errors.UnsupportedOperationError('Recording requires a native socket');
     return this.recorder.start({
@@ -619,11 +620,20 @@ export class ApkSimDriver extends DeviceDriver {
     }, options);
   }
 
-  async stopRecordingScreen(options?: RecordingOptions) {
-    return this.recorder.stop(options);
+  async mobileStopRecordingScreen(...args: unknown[]) {
+    return this.recorder.stop(recordingArgs('mobile: stopRecordingScreen', args));
   }
 
   async getScreenshot() {
     return (await this.command('screenshot')).toString('base64');
   }
+}
+
+// Appium passes execute-method arguments in the order declared in the map.
+function recordingArgs(
+  command: 'mobile: startRecordingScreen' | 'mobile: stopRecordingScreen',
+  args: unknown[],
+): RecordingOptions {
+  const names: readonly (keyof RecordingOptions)[] = EXECUTE_METHOD_MAP[command].params.optional;
+  return Object.fromEntries(names.map((name, index) => [name, args[index]]));
 }

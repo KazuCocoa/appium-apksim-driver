@@ -79,7 +79,7 @@ CLI 1.1.17205650, API 37 and WSL 2. These are functional checks. The
 | Click, element text and rectangle | Matched | The counter changed after a click. The list rectangle supplied gesture coordinates. Screen offsets can differ. |
 | W3C single-touch swipes | Matched | Relative moves, a two-step swipe and a pause revealed row 9 and restored row 0. |
 | Other W3C actions | Partial | One touch or keyboard source in `NATIVE_APP`. WebView actions, multi-touch, modifier chords and held keys across commands are unsupported. See [action limits](../README.md#commands). |
-| Screen recording | Partial | Shared Ruby start/stop, Base64 MP4. See [capture modes and option limits](architecture.md#screen-recording-options). |
+| Screen recording | Partial | ApkSim uses `mobile: startRecordingScreen` and `mobile: stopRecordingScreen`. The [Ruby example](../examples/recording.rb) uses UA2 client helpers for the emulator. Both return Base64 MP4. See [capture modes and option limits](architecture.md#screen-recording-options). |
 | Full and element screenshots | Implemented | The driver returns a PNG or crops the current screenshot. Pixel equivalence depends on rendering and device profile. |
 | Orientation, window size, keyboard, alerts and logcat | Partial | Profile limits apply. Keyboard visibility reflects the IME request. Alert handling uses framework IDs. Logcat reads at most 500 lines per request. |
 | Settings | Partial | `enableMultiWindows` controls native window inclusion. Do not assume UA2-specific idle or XPath settings apply. |

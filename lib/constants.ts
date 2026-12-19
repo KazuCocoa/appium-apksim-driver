@@ -57,16 +57,6 @@ export const CAPABILITY_CONSTRAINTS = {
   apksimWebView: {isBoolean: true},
 } as const;
 
-// Appium 4 delegates these legacy routes to each driver. Android clients
-// send the same nested options object to both ApkSim and UiAutomator2.
-export const RECORDING_ROUTES = {
-  '/session/:sessionId/appium/start_recording_screen': {
-    POST: {command: 'startRecordingScreen', payloadParams: {optional: ['options']}},
-  },
-  '/session/:sessionId/appium/stop_recording_screen': {
-    POST: {command: 'stopRecordingScreen', payloadParams: {optional: ['options']}},
-  },
-} as const;
 export const RECORDING_DEFAULT_SECONDS = 180;
 export const RECORDING_MAX_SECONDS = 1800;
 export const RECORDING_READY_MS = 30000;
@@ -74,7 +64,17 @@ export const RECORDING_STOP_MS = 10000;
 export const HEADLESS_FPS = 2;
 export const WINDOW_FPS = 15;
 
+const uploadParams = ['remotePath', 'user', 'pass', 'method', 'headers', 'fileFieldName', 'formFields'] as const;
+
 export const EXECUTE_METHOD_MAP = {
+  'mobile: startRecordingScreen': {
+    command: 'mobileStartRecordingScreen',
+    params: {optional: ['videoSize', 'timeLimit', 'bitRate', 'forceRestart', 'bugReport', ...uploadParams]},
+  },
+  'mobile: stopRecordingScreen': {
+    command: 'mobileStopRecordingScreen',
+    params: {optional: uploadParams},
+  },
   'mobile: getCurrentActivity': {command: 'getCurrentActivity'},
   'mobile: getCurrentPackage': {command: 'getCurrentPackage'},
 } as const;
